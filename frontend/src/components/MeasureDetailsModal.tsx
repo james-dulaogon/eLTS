@@ -15,7 +15,9 @@ interface MeasureFullDetail {
   date_received: string;
   cr_number: string;
   committee_name: string;
+  joint_committee_name: string;
   committee_hearing_date: string;
+  measure_type: string;
   ordinance_resolution_number: string | null;
   remarks: string | null;
   legislature_term: string;
@@ -151,11 +153,11 @@ export default function MeasureDetailsModal({
 
                 <div>
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                    Ordinance / Resolution No.  (see Remarks below)
+                    Ordinance / Resolution No. (see Remarks below)
                   </span>
                   {detail.ordinance_resolution_number ? (
-                    <span className="text-sm font-mono font-bold text-emerald-700 mt-0.5 block">
-                      {detail.ordinance_resolution_number}
+                    <span className="text-sm capitalize font-mono font-bold text-emerald-700 mt-0.5 block">
+                      {detail.measure_type} No.{detail.ordinance_resolution_number}
                     </span>
                   ) : (
                     <span className="inline-block mt-1 px-2 py-0.5 text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 rounded-full">
@@ -297,7 +299,7 @@ export default function MeasureDetailsModal({
                 <span className="block text-[10px] font-bold uppercase tracking-wider text-gray-400">
                   Remarks &amp; Status History
                 </span>
-                <div className="p-4 rounded-xl bg-slate-50 border border-gray-100 text-sm text-gray-700 leading-relaxed whitespace-pre-wrap">
+                <div className="p-4 rounded-xl bg-emerald-50 border border-gray-100 text-sm text-black leading-relaxed whitespace-pre-wrap">
                   {detail.remarks || "No remarks recorded for this measure."}
                 </div>
               </div>

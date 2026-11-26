@@ -1,12 +1,13 @@
-import React, { useState } from 'react';
-import { useAuthStore } from '../context/useAuthStore';
-import api from '../services/api';
+import React, { useState } from "react";
+import { useAuthStore } from "../context/useAuthStore";
+import api from "../services/api";
 
 export default function Login() {
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const seal = "../assets/seal.png";
 
   const loginStore = useAuthStore((state) => state.login);
 
@@ -16,129 +17,143 @@ export default function Login() {
     setIsLoading(true);
 
     try {
-      const response = await api.post('/auth/login', { username, password });
+      const response = await api.post("/auth/login", { username, password });
       const { user, token } = response.data;
 
       // Seed the global Zustand session configuration parameters
       loginStore(user, token);
 
       // Route user straight into their designated tracking workplace dashboard
-      window.location.href = '/dashboard';
+      window.location.href = "/dashboard";
     } catch (err: any) {
-      setError(err.response?.data?.error?.message || 'Authentication failed. Please check your credentials.');
+      setError(
+        err.response?.data?.error?.message ||
+          "Authentication failed. Please check your credentials.",
+      );
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-  <div className="h-screen w-screen bg-slate-100 flex items-center justify-center p-0 md:p-6 overflow-hidden font-sans">
-    {/* Main Container Frame - changed max-w-5xl to max-w-4xl and forced hard height restriction on desktop viewports */}
-    <div className="w-full h-full md:h-auto md:max-h-[90vh] max-w-4xl bg-white md:rounded-2xl shadow-xl overflow-hidden flex flex-col md:flex-row">
+    <div className="flex min-h-[100svh] w-full justify-center bg-slate-100 font-sans md:items-center md:p-6">
+      <div className="flex min-h-[100svh] w-full max-w-4xl flex-col overflow-hidden bg-white shadow-xl md:min-h-0 md:max-h-[90vh] md:flex-row md:rounded-2xl">
+        <div className="relative flex w-full items-center gap-4 overflow-hidden bg-blue-600 p-5 text-white md:w-1/2 md:flex-col md:items-stretch md:justify-between md:p-8 lg:p-12">
+          <div className="absolute -right-16 -bottom-16 w-64 h-64 bg-blue-500 rounded-full opacity-20 pointer-events-none" />
+            <div className="absolute -left-8 -top-8 w-48 h-48 bg-blue-700 rounded-full opacity-30 pointer-events-none" />
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/20 md:mb-6 md:h-14 md:w-14 md:rounded-2xl">
+                <img src={seal} alt="Seal" className="h-full w-full object-cover" />
+              </div>
+              <div className="relative z-10 min-w-0">
+                <span className="block text-[10px] font-bold leading-snug tracking-wider md:text-sm">
+                  SANGGUNIANG BAYAN OF SAN FRANCISCO, AGUSAN DEL SUR
+                </span>
+                <span className="mt-1 block text-xs font-semibold md:hidden">
+                  eLTS | eLegislative Tracking System
+                </span>
+              </div>
 
-      {/* LEFT BRAND PANEL: Accent Branding Panel (Hidden on mobile) */}
-      <div className="hidden md:flex md:w-1/2 bg-blue-600 p-8 lg:p-12 flex-col justify-between relative overflow-hidden">
-        <div className="absolute -right-16 -bottom-16 w-64 h-64 bg-blue-500 rounded-full opacity-20 pointer-events-none" />
-        <div className="absolute -left-8 -top-8 w-48 h-48 bg-blue-700 rounded-full opacity-30 pointer-events-none" />
+              <div className="my-auto relative z-10 hidden space-y-3 text-white md:block">
+                <h1 className="text-3xl lg:text-4xl font-extrabold tracking-tight leading-tight">
+                  eLTS | eLegislative Tracking System
+                </h1>
+                <p className="text-blue-100 text-sm font-light max-w-xs">
+                  System developed by in-office web developer to Track documents, 
+                  ordinances, resolutions, and committee reports with ease.
+                </p>
+              </div>
 
-        <div className="relative z-10">
-          <span className="text-white font-bold tracking-wider text-sm">eLTS | eLegislative Tracking System</span>
-        </div>
-
-        <div className="my-auto relative z-10 text-white space-y-3">
-          <h1 className="text-3xl lg:text-4xl font-extrabold tracking-tight leading-tight">
-            Welcome to eLTS
-          </h1>
-          <p className="text-blue-100 text-sm font-light max-w-xs">
-            Track documents, ordinances, resolutions, and committee reports with ease. Access the system portal to manage legislative measures and monitor their progress.
-          </p>
-        </div>
-
-        <div className="relative z-10 text-[10px] text-blue-200 font-light">
-          &copy; 2026 eLegislative Tracking System. v1.0.0.
-        </div>
-      </div>
-
-      {/* RIGHT DATA ENTRY PANEL: Scrollable internal content ONLY if mobile screens require it */}
-      <div className="w-full md:w-1/2 p-6 sm:p-10 lg:p-12 flex flex-col justify-center bg-white overflow-y-auto">
-        <div className="w-full max-w-sm mx-auto space-y-6">
-
-          {/* Header Identity Stack */}
-          <div className="space-y-1">
-            <h2 className="text-xl lg:text-2xl font-bold text-gray-900 tracking-tight">
-              Sign In to your Account
-            </h2>
+              <div className="relative z-10 hidden text-[10px] text-blue-200 font-light md:block">
+                &copy; 2026 eLegislative Tracking System. v1.0.0.
+            </div>
           </div>
 
-          {/* Error Message Box Callout Banner */}
-          {error && (
-            <div className="p-3.5 bg-red-50 border-l-4 border-red-500 text-red-700 rounded-r-md text-xs">
-              <p className="font-semibold">Access Verification Warning</p>
-              <p className="mt-0.5 font-light">{error}</p>
-            </div>
-          )}
+          {/* RIGHT DATA ENTRY PANEL: Scrollable internal content ONLY if mobile screens require it */}
+          <div className="flex w-full flex-1 flex-col justify-center bg-white px-6 py-8 sm:px-10 md:w-1/2 md:overflow-y-auto md:px-10 md:py-12 lg:px-12">
+            <div className="w-full max-w-sm mx-auto space-y-6">
+              {/* Header Identity Stack */}
+              <div className="space-y-1">
+                <h2 className="text-2xl font-bold text-gray-900 tracking-tight">
+                  Sign In to your Account
+                </h2>
+              </div>
 
-          {/* Interactive Data Entry Form */}
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label htmlFor="username" className="block text-[10px] font-semibold uppercase tracking-wider text-gray-700 mb-1">
-                Username
-              </label>
-              <input
-                id="username"
-                type="text"
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="e.g., juan.delacruz"
-                className="w-full px-3.5 py-2.5 rounded-lg border border-gray-300 text-gray-900 placeholder-gray-400 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 bg-gray-50/50"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="password" className="block text-[10px] font-semibold uppercase tracking-wider text-gray-700 mb-1">
-                Password
-              </label>
-              <input
-                id="password"
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full px-3.5 py-2.5 rounded-lg border border-gray-300 text-gray-900 placeholder-gray-400 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 bg-gray-50/50"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white text-xs font-semibold rounded-lg shadow-sm hover:shadow transition-all duration-200 mt-2 flex items-center justify-center space-x-2"
-            >
-              {isLoading ? (
-                <span>Logging in...</span>
-              ) : (
-                <>
-                  <span>Sign In &rarr;</span>
-                </>
+              {/* Error Message Box Callout Banner */}
+              {error && (
+                <div className="p-3.5 bg-red-50 border-l-4 border-red-500 text-red-700 rounded-r-md text-xs">
+                  <p className="font-semibold">Access Verification Warning</p>
+                  <p className="mt-0.5 font-light">{error}</p>
+                </div>
               )}
-            </button>
-          </form>
 
-          {/* Public Access Link */}
-          <div className="border-t border-gray-100 pt-4 text-center">
-            <p className="text-[11px] text-gray-500">
-              Are you a local resident?{' '}
-              <a href="/public-track" className="font-semibold text-blue-600 hover:text-blue-700 hover:underline transition duration-150">
-                Track your application status here
-              </a>
-            </p>
+              {/* Interactive Data Entry Form */}
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="username"
+                    className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-gray-700"
+                  >
+                    Username
+                  </label>
+                  <input
+                    id="username"
+                    type="text"
+                    required
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="e.g., juan.delacruz"
+                    className="w-full rounded-lg border border-gray-300 bg-gray-50/50 px-4 py-3 text-base text-gray-900 placeholder-gray-400 transition-all duration-200 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="password"
+                    className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-gray-700"
+                  >
+                    Password
+                  </label>
+                  <input
+                    id="password"
+                    type="password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full rounded-lg border border-gray-300 bg-gray-50/50 px-4 py-3 text-base text-gray-900 placeholder-gray-400 transition-all duration-200 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isLoading}
+                  className="mt-2 flex w-full items-center justify-center space-x-2 rounded-lg bg-blue-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:bg-blue-700 hover:shadow disabled:bg-blue-400"
+                >
+                  {isLoading ? (
+                    <span>Logging in...</span>
+                  ) : (
+                    <>
+                      <span>Sign In &rarr;</span>
+                    </>
+                  )}
+                </button>
+              </form>
+
+              {/* Public Access Link */}
+              <div className="border-t border-gray-100 pt-4 text-center">
+                <p className="text-sm text-gray-500">
+                  Are you a local resident?{" "}
+                  <a
+                    href="/public-track"
+                    className="font-semibold text-blue-600 hover:text-blue-700 hover:underline transition duration-150"
+                  >
+                    Track your application status here
+                  </a>
+                </p>
+              </div>
+            </div>
           </div>
-
-        </div>
       </div>
-
     </div>
-  </div>
   );
 }

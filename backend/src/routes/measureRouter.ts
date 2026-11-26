@@ -24,7 +24,7 @@ router.get(
           lm.subject_text AS "Subject",
           lm.date_received AS "Date Received",
           CASE 
-		        WHEN jc.name IS NOT NULL THEN CONCAT(lm.cr_number, ' - ', c.name, ' JOINT WITH ', jc.name)
+		        WHEN jc.id IS NOT NULL THEN CONCAT(lm.cr_number, ' - ', c.name, ' JOINT WITH ', jc.name)
 		        ELSE CONCAT(lm.cr_number, ' - ', c.name)
 		      END AS "CR NO.",
           lm.committee_hearing_date AS "Committee Hearing Date",
@@ -238,7 +238,10 @@ router.get(
             lm.tracking_number,
             lm.subject_text,
             lm.cr_number,
-            c.name AS committee_name,
+          	CASE 
+              WHEN jc.id IS NOT NULL THEN CONCAT(lm.cr_number, ' - ', c.name, ' JOINT WITH ', jc.name)
+              ELSE CONCAT(lm.cr_number, ' - ', c.name)
+            END AS committee_name,
             lm.committee_id,
             lm.joint_committee_id,
             lm.legislature_id,

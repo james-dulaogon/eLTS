@@ -7,6 +7,10 @@ interface Committee {
   id: number;
   name: string;
 }
+interface JointCommittee {
+  id: number;
+  name: string;
+}
 interface Legislature {
   id: number;
   term_label: string;
@@ -34,8 +38,8 @@ export default function MeasureForm() {
   const [trackingNumber, setTrackingNumber] = useState("");
   const [crNumber, setCrNumber] = useState("");
   const [committeeId, setCommitteeId] = useState("");
+  const [jointCommitteeId, setJointCommitteeId] = useState("");
   const [selectedLegislatureId, setSelectedLegislatureId] = useState("");
-  const [setJointCommitteeId, setSelectedJointCommitteeId] = useState("");
   const [selectedMeasureType, setSelectedMeasureType] = useState("");
   const [committeeHearingDate, setCommitteeHearingDate] = useState("");
   const [ordinanceResolutionNumber, setOrdinanceResolutionNumber] = useState("");
@@ -44,6 +48,7 @@ export default function MeasureForm() {
   const [dateReceived, setDateReceived] = useState("");
   // Dropdown lists
   const [committees, setCommittees] = useState<Committee[]>([]);
+  const [jointcommittees, setJointCommittees] = useState<Committee[]>([]);
   const [legislatures, setLegislatures] = useState<Legislature[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -69,6 +74,7 @@ export default function MeasureForm() {
           setCrNumber(data.cr_number);
           setDateReceived(toDateInputValue(data.date_received));
           setCommitteeId(data.committee_id.toString());
+          setJointCommitteeId(data.joint_committee_id.toString());
           setSelectedLegislatureId(data.legislature_id.toString());
           setSelectedMeasureType(data.measure_type || "");
           setCommitteeHearingDate(
@@ -95,6 +101,7 @@ export default function MeasureForm() {
       cr_number: crNumber,
       date_received: dateReceived,
       committee_id: parseInt(committeeId),
+      joint_committee_id: parseInt(jointCommitteeId),
       committee_hearing_date: committeeHearingDate,
       legislature_id: parseInt(selectedLegislatureId),
       measure_type: selectedMeasureType,
@@ -215,7 +222,26 @@ export default function MeasureForm() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+
+            <div>
+              <label className="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">
+                5. Joint with
+              </label>
+              <select                
+                value={jointCommitteeId}
+                onChange={(e) => setJointCommitteeId(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm bg-white"
+              >
+                <option value="">-- Select --</option>
+                {committees.map((jc) => (
+                  <option key={jc.id} value={jc.id}>
+                    {jc.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <div>
               <label className="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">
                 5. Hearing Date
@@ -244,9 +270,6 @@ export default function MeasureForm() {
             <div>
               <label className="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">
                 7. Type {" "}
-                <span className="lowercase font-normal text-gray-400"> 
-                  (Ordinance/Resolution)
-                </span>
               </label>
               <select
                 value={selectedMeasureType}
@@ -261,15 +284,16 @@ export default function MeasureForm() {
             <div>
               <label className="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">
                 8. Ord. / Res. No.{" "}
-                <span className="lowercase font-normal text-gray-400">
+                {/* <span className="lowercase text-2px text-gray-400">
                   (eg., 01-2026)
-                </span>
+                </span> */}
               </label>
               <input
                 type="text"
                 value={ordinanceResolutionNumber}
                 onChange={(e) => setOrdinanceResolutionNumber(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm"
+                placeholder="(eg., 01-2026)"
               />
             </div>
           </div>
