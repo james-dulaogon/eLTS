@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../services/api";
-import { useNotifications } from "../context/NotificationContext"; // Assuming useNotifications context hook pattern
+import { useNotifications } from "../context/NotificationContext";
+import AccountSettingsModal, {
+  EditableUser,
+} from "../components/AccountSettingsModal";
 
 // 1. PLACE TYPES OUTSIDE THE MAIN COMPONENT BODY
 type SettingsTab = "default" | "committees" | "legislatures" | "users";
@@ -11,7 +14,15 @@ export default function Settings() {
   const navigate = useNavigate();
   const notify = useNotifications(); // Execute notifications trigger context hook if using standard wrapper custom methods
   const [activeTab, setActiveTab] = useState<SettingsTab>("default");
-
+  const [editingUserTarget, setEditingUserTarget] =
+    useState<EditableUser | null>(null);
+  const [activeUserDropdownId, setActiveUserDropdownId] = useState<
+    number | null
+  >(null);
+  const [userDropdownCoords, setUserDropdownCoords] = useState<{
+    top: number;
+    right: number;
+  } | null>(null);
   // Committee Active Module State Vectors
   const [committeeName, setCommitteeName] = useState("");
   const [committeesList, setCommitteesList] = useState<any[]>([]);
@@ -39,6 +50,19 @@ export default function Settings() {
   const [usersList, setUsersList] = useState<any[]>([]);
   const [isSavingUser, setIsSavingUser] = useState(false);
   const [isUserTableLoading, setIsUserTableLoading] = useState(false);
+
+  const handleToggleUserStatus = async (userId: number) => {
+    try {
+      const res = await api.patch(`/users/${userId}/status`);
+      notify(res.data.message, "success");
+      fetchUsers();
+    } catch (err: any) {
+      notify(
+        err.response?.data?.error || "Failed to update account status.",
+        "error",
+      );
+    }
+  };
 
   // 3. DEFINE COMPONENT BUSINESS LOGER PIPELINES HERE
   const fetchCommittees = async () => {
@@ -250,7 +274,7 @@ export default function Settings() {
               {/* A. SEED ENTRY INPUT BLOCK */}
               <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm space-y-3">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-gray-700">
-                  Register New Working Body
+                  Register New Committee
                 </h3>
                 <form
                   onSubmit={async (e) => {
@@ -500,89 +524,98 @@ export default function Settings() {
                           </td>
                         </tr>
                       ) : (
-                          legislaturesList.map((leg, index) => {
-                            const isEditing = editingLegId === leg.id;
+                        legislaturesList.map((leg, index) => {
+                          const isEditing = editingLegId === leg.id;
 
-                            return (
-                              <tr key={leg.id} className="hover:bg-slate-50/40 transition">
-                                <td className="py-3 px-4 font-mono font-bold text-gray-400">
-                                  {index + 1}
-                                </td>
+                          return (
+                            <tr
+                              key={leg.id}
+                              className="hover:bg-slate-50/40 transition"
+                            >
+                              <td className="py-3 px-4 font-mono font-bold text-gray-400">
+                                {index + 1}
+                              </td>
 
-                                {/* INLINE EDIT INPUT OR STATIC LABEL */}
-                                <td className="py-3 px-4 font-medium text-gray-900">
-                                  {isEditing ? (
-                                    <input
-                                      type="text"
-                                      value={editingLegLabel}
-                                      onChange={(e) => setEditingLegLabel(e.target.value)}
-                                      onKeyDown={(e) => {
-                                        if (e.key === 'Enter') handleUpdateLegislature(leg.id);
-                                        if (e.key === 'Escape') setEditingLegId(null);
-                                      }}
-                                      autoFocus
-                                      className="w-full px-3 py-1.5 rounded-lg border border-blue-400 text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
-                                    />
-                                  ) : (
-                                    <span>{leg.term_label}</span>
-                                  )}
-                                </td>
+                              {/* INLINE EDIT INPUT OR STATIC LABEL */}
+                              <td className="py-3 px-4 font-medium text-gray-900">
+                                {isEditing ? (
+                                  <input
+                                    type="text"
+                                    value={editingLegLabel}
+                                    onChange={(e) =>
+                                      setEditingLegLabel(e.target.value)
+                                    }
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter")
+                                        handleUpdateLegislature(leg.id);
+                                      if (e.key === "Escape")
+                                        setEditingLegId(null);
+                                    }}
+                                    autoFocus
+                                    className="w-full px-3 py-1.5 rounded-lg border border-blue-400 text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                                  />
+                                ) : (
+                                  <span>{leg.term_label}</span>
+                                )}
+                              </td>
 
-                                {/* ACTION BUTTONS */}
-                                <td className="py-3 px-4 text-right whitespace-nowrap">
-                                  {isEditing ? (
-                                    <div className="inline-flex items-center space-x-1.5">
-                                      <button
-                                        type="button"
-                                        disabled={isUpdatingLeg}
-                                        onClick={() => handleUpdateLegislature(leg.id)}
-                                        className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white text-[11px] font-semibold rounded-md transition"
-                                      >
-                                        {isUpdatingLeg ? 'Saving...' : 'Save'}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        disabled={isUpdatingLeg}
-                                        onClick={() => {
-                                          setEditingLegId(null);
-                                          setEditingLegLabel('');
-                                        }}
-                                        className="px-2.5 py-1 bg-white border border-gray-200 hover:bg-gray-50 text-gray-600 text-[11px] font-semibold rounded-md transition"
-                                      >
-                                        Cancel
-                                      </button>
-                                    </div>
-                                  ) : (
+                              {/* ACTION BUTTONS */}
+                              <td className="py-3 px-4 text-right whitespace-nowrap">
+                                {isEditing ? (
+                                  <div className="inline-flex items-center space-x-1.5">
                                     <button
                                       type="button"
-                                      onClick={() => {
-                                        setEditingLegId(leg.id);
-                                        setEditingLegLabel(leg.term_label);
-                                      }}
-                                      className="px-3 py-1 bg-white border border-gray-200 hover:border-blue-300 hover:text-blue-600 text-gray-600 text-[11px] font-semibold rounded-md shadow-2xs transition"
+                                      disabled={isUpdatingLeg}
+                                      onClick={() =>
+                                        handleUpdateLegislature(leg.id)
+                                      }
+                                      className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white text-[11px] font-semibold rounded-md transition"
                                     >
-                                      Edit
+                                      {isUpdatingLeg ? "Saving..." : "Save"}
                                     </button>
-                                  )}
-                                </td>
-                              </tr>
-                            );
-                          })
-                        )}
-                      </tbody>
+                                    <button
+                                      type="button"
+                                      disabled={isUpdatingLeg}
+                                      onClick={() => {
+                                        setEditingLegId(null);
+                                        setEditingLegLabel("");
+                                      }}
+                                      className="px-2.5 py-1 bg-white border border-gray-200 hover:bg-gray-50 text-gray-600 text-[11px] font-semibold rounded-md transition"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingLegId(leg.id);
+                                      setEditingLegLabel(leg.term_label);
+                                    }}
+                                    className="px-3 py-1 bg-white border border-gray-200 hover:border-blue-300 hover:text-blue-600 text-gray-600 text-[11px] font-semibold rounded-md shadow-2xs transition"
+                                  >
+                                    Edit
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
                   </table>
                 </div>
               </div>
             </div>
           )}
 
-          {/* USER ACCOUNTS MANAGEMENT MODULE PANEL */}
+          {/* USER ACCOUNTS MANAGEMENT PANEL */}
           {activeTab === "users" && (
             <div className="space-y-6 w-full animate-fade-in text-left">
               {/* A. ACCOUNT ENTRY CREATION COMPONENT CARD */}
               <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm space-y-4">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-gray-700">
-                  Provision New System Account
+                  Add New User Account
                 </h3>
                 <form
                   onSubmit={async (e) => {
@@ -716,7 +749,11 @@ export default function Settings() {
                         <th className="py-2.5 px-4">Full Name</th>
                         <th className="py-2.5 px-4">Username</th>
                         <th className="py-2.5 px-4">Email</th>
-                        <th className="py-2.5 px-4">System Role</th>
+                        <th className="py-2.5 px-4">Role</th>
+                        <th className="py-2.5 px-4">Status</th>
+                        <th className="py-2.5 px-4 text-center w-[110px]">
+                          Options
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100 text-xs text-gray-700">
@@ -739,38 +776,142 @@ export default function Settings() {
                           </td>
                         </tr>
                       ) : (
-                        usersList.map((usr, index) => (
-                          <tr
-                            key={usr.id}
-                            className="hover:bg-slate-50/40 transition"
-                          >
-                            <td className="py-3 px-4 font-mono font-bold text-gray-400">
-                              {index + 1}
-                            </td>
-                            <td className="py-3 px-4 font-bold text-gray-900">
-                              {usr.name}
-                            </td>
-                            <td className="py-3 px-4 font-mono text-gray-600">
-                              {usr.username}
-                            </td>
-                            <td className="py-3 px-4 text-gray-500">
-                              {usr.email}
-                            </td>
-                            <td className="py-3 px-4">
-                              <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
-                                  usr.role === "Admin"
-                                    ? "bg-red-50 text-red-700 border-red-100"
-                                    : usr.role === "Document_Clerk"
-                                      ? "bg-blue-50 text-blue-700 border-blue-100"
-                                      : "bg-slate-50 text-slate-700 border-slate-200"
-                                }`}
-                              >
-                                {usr.role.replace("_", " ")}
-                              </span>
-                            </td>
-                          </tr>
-                        ))
+                        usersList.map((user, index) => {
+                          const isActiveAccount = user.is_active !== false;
+                          return (
+                            <tr
+                              key={user.id}
+                              className="hover:bg-slate-50/40 transition"
+                            >
+                              <td className="py-3 px-4 font-mono font-bold text-gray-400">
+                                {index + 1}
+                              </td>
+                              <td className="py-3 px-4 font-bold text-gray-900">
+                                {user.name}
+                              </td>
+                              <td className="py-3 px-4 font-mono text-gray-600">
+                                {user.username}
+                              </td>
+                              <td className="py-3 px-4 text-gray-500">
+                                {user.email}
+                              </td>
+                              <td className="py-3 px-4">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                                    user.role === "Admin"
+                                      ? "bg-red-50 text-red-700 border-red-100"
+                                      : user.role === "Document_Clerk"
+                                        ? "bg-blue-50 text-blue-700 border-blue-100"
+                                        : "bg-slate-50 text-slate-700 border-slate-200"
+                                  }`}
+                                >
+                                  {user.role.replace("_", " ")}
+                                </span>
+                              </td>
+                              {/* STATUS BADGE */}
+                              <td className="py-3 px-4">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                                    isActiveAccount
+                                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                      : "bg-gray-100 text-gray-500 border-gray-200"
+                                  }`}
+                                >
+                                  {isActiveAccount ? "Active" : "Inactive"}
+                                </span>
+                              </td>
+                              {/* OPTIONS DROPDOWN CELL */}
+                              <td className="py-3 px-4 text-center">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    if (activeUserDropdownId === user.id) {
+                                      setActiveUserDropdownId(null);
+                                      setUserDropdownCoords(null);
+                                    } else {
+                                      const rect =
+                                        e.currentTarget.getBoundingClientRect();
+                                      setUserDropdownCoords({
+                                        top: rect.bottom + 6,
+                                        right: window.innerWidth - rect.right,
+                                      });
+                                      setActiveUserDropdownId(user.id);
+                                    }
+                                  }}
+                                  className="inline-flex items-center justify-center rounded-lg border border-gray-200 px-2.5 py-1 bg-white text-[11px] font-semibold text-gray-700 hover:bg-gray-50 transition"
+                                >
+                                  Options
+                                  <svg
+                                    className="ml-1 h-3 w-3 text-gray-400"
+                                    fill="none"
+                                    viewBox="0 0 24 24"
+                                    stroke="currentColor"
+                                    strokeWidth={2.5}
+                                  >
+                                    <path
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                      d="M19.5 8.25l-7.5 7.5-7.5-7.5"
+                                    />
+                                  </svg>
+                                </button>
+
+                                {activeUserDropdownId === user.id &&
+                                  userDropdownCoords && (
+                                    <>
+                                      <div
+                                        className="fixed inset-0 z-40"
+                                        onClick={() => {
+                                          setActiveUserDropdownId(null);
+                                          setUserDropdownCoords(null);
+                                        }}
+                                      />
+                                      <div
+                                        className="fixed w-44 rounded-xl shadow-xl bg-white ring-1 ring-black ring-opacity-5 z-50 divide-y divide-gray-100 border border-gray-100 text-left"
+                                        style={{
+                                          top: `${userDropdownCoords.top}px`,
+                                          right: `${userDropdownCoords.right}px`,
+                                        }}
+                                      >
+                                        <div className="py-1">
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setEditingUserTarget(user);
+                                              setActiveUserDropdownId(null);
+                                              setUserDropdownCoords(null);
+                                            }}
+                                            className="w-full text-left px-3.5 py-2 text-xs text-gray-700 hover:bg-slate-50 hover:text-blue-600 font-medium transition"
+                                          >
+                                            ✏️ Edit User Account
+                                          </button>
+                                        </div>
+                                        <div className="py-1">
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              handleToggleUserStatus(user.id);
+                                              setActiveUserDropdownId(null);
+                                              setUserDropdownCoords(null);
+                                            }}
+                                            className={`w-full text-left px-3.5 py-2 text-xs font-medium transition ${
+                                              isActiveAccount
+                                                ? "text-amber-700 hover:bg-amber-50"
+                                                : "text-emerald-700 hover:bg-emerald-50"
+                                            }`}
+                                          >
+                                            {isActiveAccount
+                                              ? "⛔ Set as Inactive"
+                                              : "✅ Set as Active"}
+                                          </button>
+                                        </div>
+                                      </div>
+                                    </>
+                                  )}
+                              </td>
+                            </tr>
+                          );
+                        })
                       )}
                     </tbody>
                   </table>
@@ -782,14 +923,20 @@ export default function Settings() {
           {/* LEGISLATURES AND USERS PLACEHOLDERS */}
           {activeTab === "legislatures" && (
             <div className="text-center text-xs text-gray-400 font-light">
-              Legislature terms table
+              
             </div>
           )}
           {activeTab === "users" && (
             <div className="text-center text-xs text-gray-400 font-light">
-              User accounts table
+              
             </div>
           )}
+          <AccountSettingsModal
+            isOpen={editingUserTarget !== null}
+            targetUser={editingUserTarget}
+            onClose={() => setEditingUserTarget(null)}
+            onSaved={fetchUsers}
+          />
         </div>
       </div>
     </div>

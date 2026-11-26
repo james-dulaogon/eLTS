@@ -1,7 +1,9 @@
 node_modules/
 dist/
 coverage/
+.env.production
 .env
 *.log
 *.tsbuildinfo
 .DS_Store
+uploads/

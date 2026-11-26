@@ -3,39 +3,51 @@ import { useAuthStore } from '../context/useAuthStore';
 import { useNotifications } from '../context/NotificationContext';
 import api from '../services/api';
 
+export interface EditableUser {
+  id: number;
+  name: string;
+  email: string;
+  username: string;
+  role: 'Admin' | 'Document_Clerk' | 'Official' | 'Private_Citizen';
+}
+
 interface AccountSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  targetUser?: EditableUser | null; // Optional: passed when Admin edits another user
+  onSaved?: () => void;              // Optional: callback to refresh Users table
 }
 
-export default function AccountSettingsModal({ isOpen, onClose }: AccountSettingsModalProps) {
+export default function AccountSettingsModal({ isOpen, onClose, targetUser, onSaved }: AccountSettingsModalProps) {
   const { user, updateProfile } = useAuthStore();
   const notify = useNotifications();
-
+  const activeTarget = targetUser || user;
+  const isAdminEditingOther = Boolean(targetUser && targetUser.id !== user?.id);
   // Controlled form states
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
+  const [role, setRole] = useState<EditableUser['role']>('Document_Clerk');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
   // Sync state values when modal pops open
   useEffect(() => {
-    if (user && isOpen) {
-      setName(user.name);
-      setEmail(user.email);
-      setUsername(user.username);
+    if (activeTarget && isOpen) {
+      setName(activeTarget.name);
+      setEmail(activeTarget.email);
+      setUsername(activeTarget.username);
+      setRole(activeTarget.role);
       setPassword('');
       setConfirmPassword('');
     }
-  }, [user, isOpen]);
+  }, [activeTarget, isOpen]);
 
   if (!isOpen) return null;
 
-  const handleSubmit = async (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-
     if (password && password !== confirmPassword) {
       notify('Passwords do not match.', 'error');
       return;
@@ -43,20 +55,22 @@ export default function AccountSettingsModal({ isOpen, onClose }: AccountSetting
 
     setIsSaving(true);
     try {
-      const payload: any = { name, email, username };
-      if (password.trim() !== '') {
-        payload.password = password;
+      const payload: any = { name, email, username, role };
+      if (password.trim() !== '') payload.password = password;
+
+      if (targetUser) {
+        await api.put(`/users/${targetUser.id}`, payload);
+        if (!isAdminEditingOther) updateProfile({ name, email, username, role });
+      } else {
+        await api.put('/auth/profile', payload);
+        updateProfile({ name, email, username });
       }
 
-      const response = await api.put('/auth/profile', payload);
-      
-      // Update global Zustand state dynamically
-      updateProfile({ name, email, username });
-      
       notify('Account settings updated successfully.', 'success');
+      if (onSaved) onSaved();
       onClose();
     } catch (err: any) {
-      notify(err.response?.data?.error?.message || 'Failed to update profile values.', 'error');
+      notify(err.response?.data?.error?.message || err.response?.data?.error || 'Failed to update account.', 'error');
     } finally {
       setIsSaving(false);
     }
@@ -121,6 +135,25 @@ export default function AccountSettingsModal({ isOpen, onClose }: AccountSetting
               </div>
             </div>
           </div>
+
+          {user?.role === 'Admin' && (
+            <div>
+              <label className="block text-[10px] font-semibold uppercase tracking-wider text-gray-700 mb-1">
+                Authorized Role Assignment
+              </label>
+              <select
+                value={role}
+                onChange={(e) => setRole(e.target.value as EditableUser['role'])}
+                className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+              >
+                <option value="Document_Clerk">Document Clerk</option>
+                <option value="Official">Official</option>
+                <option value="Admin">Admin</option>
+                <option value="Private_Citizen">Private Citizen</option>
+              </select>
+            </div>
+          )}
+
 
           {/* Action Row Buttons */}
           <div className="mt-5 pt-3 border-t border-gray-100 flex items-center justify-end space-x-2">

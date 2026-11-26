@@ -29,7 +29,7 @@ const pool = new Pool({
   database: requiredSetting("DB_NAME", process.env.POSTGRES_DB),
   max: 20, // Max concurrent connections optimized for local server runtime
   idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 2000,
+  connectionTimeoutMillis: 20000,
 });
 
 

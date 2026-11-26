@@ -9,7 +9,7 @@ import {
 
 const router = express.Router();
 
-// 1. HIGH-SPEED INTERNAL QUERY DASHBOARD (Admin, Clerks, Officials)
+// 1. GET ALL LEGISLATIVE DATA (Admin, Clerks, Officials)
 router.get(
   "/matrix",
   authenticateToken,
@@ -22,7 +22,11 @@ router.get(
           lm.legislature_id,
           lm.tracking_number AS "Tracking No.",
           lm.subject_text AS "Subject",
-          CONCAT(lm.cr_number, ' - ', c.name) AS "CR NO.",
+          lm.date_received AS "Date Received",
+          CASE 
+		        WHEN jc.name IS NOT NULL THEN CONCAT(lm.cr_number, ' - ', c.name, ' JOINT WITH ', jc.name)
+		        ELSE CONCAT(lm.cr_number, ' - ', c.name)
+		      END AS "CR NO.",
           lm.committee_hearing_date AS "Committee Hearing Date",
           lm.measure_type AS "Measure Type",
           lm.ordinance_resolution_number AS "Ordinance/Resolution No.",
@@ -32,7 +36,8 @@ router.get(
           lm.scanned_measure_url
       FROM legislative_measures lm
       INNER JOIN committees c ON lm.committee_id = c.id
-      ORDER BY lm.id ASC;
+      LEFT JOIN committees jc ON lm.joint_committee_id = jc.id
+      ORDER BY lm.date_received DESC;
     `;
       const result = await pool.query(queryText);
       return res.status(200).json(result.rows);
@@ -54,18 +59,20 @@ router.post(
         subject_text,
         cr_number,
         committee_id,
+        joint_committee_id,
         committee_hearing_date,
         measure_type,
         ordinance_resolution_number,
         legislature_id,
+        date_received,
         remarks,
       } = req.body;
 
       const insertQuery = `
             INSERT INTO legislative_measures (
-                tracking_number, subject_text, cr_number, committee_id,
-                committee_hearing_date,  measure_type, ordinance_resolution_number, legislature_id, remarks, created_by
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id;
+                tracking_number, subject_text, cr_number, committee_id, joint_committee_id,
+                committee_hearing_date, date_received, measure_type, ordinance_resolution_number, legislature_id, remarks, created_by
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id;
         `;
 
       const result = await pool.query(insertQuery, [
@@ -73,7 +80,9 @@ router.post(
         subject_text,
         cr_number,
         committee_id,
+        joint_committee_id,
         committee_hearing_date,
+        date_received,
         measure_type,
         ordinance_resolution_number,
         legislature_id,
@@ -91,7 +100,7 @@ router.post(
   },
 );
 
-// 3. PRIVATE CITIZEN PUBLIC TRACKING SEARCH (No auth token required, zero file paths leaked)
+// 3. PUBLIC TRACKING API
 router.get("/public-track", async (req: express.Request, res: Response) => {
   const { tn } = req.query;
   if (!tn) {
@@ -107,7 +116,10 @@ router.get("/public-track", async (req: express.Request, res: Response) => {
             lm.subject_text AS "Subject",
             lm.committee_hearing_date AS "Last Action Date",
             CASE
-            WHEN lm.scanned_measure_url IS NOT NULL THEN 'Enacted / Passed'
+            WHEN lm.ordinance_resolution_number IS NOT NULL 
+			      OR lm.scanned_measure_url IS NOT NULL THEN 'Enacted / Passed'			
+            WHEN lm.remarks ILIKE '%upon submission%' THEN 'Pending Corrected Ordinance'
+            WHEN lm.remarks ILIKE '%return%' THEN 'For Enhancement'
             ELSE 'In Committee Review'
             END AS "Current Status",
             lm.remarks AS "Progress Timeline / Remarks"
@@ -128,6 +140,7 @@ router.get("/public-track", async (req: express.Request, res: Response) => {
   }
 });
 
+// DASHBOARD METRICS
 router.get(
   "/metrics",
   authenticateToken,
@@ -140,7 +153,7 @@ router.get(
             COUNT(CASE WHEN measure_type = 'ordinance' THEN 1 END)::int AS total_ordinances,
             COUNT(CASE WHEN measure_type = 'resolution' THEN 1 END)::int AS total_resolutions,
             COUNT(CASE WHEN scanned_measure_url IS NOT NULL THEN 1 END)::int AS total_enacted,
-            COUNT(CASE WHEN remarks ILIKE '%return%' THEN 1 END)::int AS total_returned,
+            COUNT(CASE WHEN remarks ILIKE '%return%' OR remarks ILIKE '%corrected%' THEN 1 END)::int AS total_returned,
             COUNT(CASE WHEN committee_hearing_date IS NOT NULL THEN 1 END)::int AS total_committee_hearings
         FROM legislative_measures;
     `;
@@ -152,6 +165,7 @@ router.get(
   },
 );
 
+// UPLOAD ATTACHMENTS BY DOC TYPE (DOC RECEIVED, COM REPORT, ORC./RES.)
 router.put(
   "/upload-single-attachment",
   authenticateToken,
@@ -201,6 +215,7 @@ router.put(
   },
 );
 
+// VIEW DETAILS API
 router.get(
   "/detail/:id",
   authenticateToken,
@@ -225,7 +240,10 @@ router.get(
             lm.cr_number,
             c.name AS committee_name,
             lm.committee_id,
+            lm.joint_committee_id,
+            lm.legislature_id,
             lm.committee_hearing_date,
+            lm.date_received,
             lm.measure_type,
             lm.ordinance_resolution_number,
             lm.remarks,
@@ -238,6 +256,7 @@ router.get(
             lm.scanned_measure_url
         FROM legislative_measures as lm
         INNER JOIN committees c ON lm.committee_id = c.id
+        LEFT JOIN committees jc ON lm.joint_committee_id = jc.id
         INNER JOIN legislatures l ON lm.legislature_id = l.id
         LEFT JOIN users u ON lm.created_by = u.id
         WHERE lm.id = $1
@@ -259,7 +278,7 @@ router.get(
   },
 );
 
-// UPDATE ENDPOINT: SAVE MODIFIED ROW METADATA ONLY
+// UPDATE API
 router.put(
   "/update/:id",
   authenticateToken,
@@ -278,8 +297,10 @@ router.put(
     const {
       tracking_number,
       subject_text,
+      date_received,
       cr_number,
       committee_id,
+      joint_committee_id,
       committee_hearing_date,
       legislature_id,
       measure_type,
@@ -291,15 +312,15 @@ router.put(
     if (
       !tracking_number ||
       !subject_text ||
+      !date_received ||
       !cr_number ||
       !committee_id ||
       !committee_hearing_date ||
-      !measure_type ||
       !legislature_id
     ) {
       return res.status(400).json({
         error:
-          "Validation Error: Missing mandatory legislative document metadata fields.",
+          "Validation Error: Missing mandatory legislative document fields.",
       });
     }
 
@@ -311,14 +332,16 @@ router.put(
           subject_text = $2,
           cr_number = $3,
           committee_id = $4,
-          committee_hearing_date = $5,
-          measure_type = $6,
-          legislature_id = $7,
-          remarks = $8,
-          ordinance_resolution_number = $9,
-          updated_by = $10,
+          joint_committee_id = $5,
+          committee_hearing_date = $6,
+          date_received = $7,
+          measure_type = $8,
+          legislature_id = $9,
+          remarks = $10,
+          ordinance_resolution_number = $11,
+          updated_by = $12,
           updated_at = CURRENT_TIMESTAMP
-        WHERE id = $11
+        WHERE id = $13
         RETURNING id;
       `;
       const queryParams = [
@@ -326,7 +349,9 @@ router.put(
         subject_text.trim(),
         cr_number.trim(),
         parseInt(committee_id, 10),
+        parseInt(joint_committee_id, 10),
         committee_hearing_date,
+        date_received,
         measure_type,
         parseInt(legislature_id, 10),
         remarks ? remarks.trim() : null,

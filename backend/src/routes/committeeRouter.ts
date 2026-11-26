@@ -7,7 +7,7 @@ import {
 
 const router = express.Router();
 
-// FETCH REGISTRY (Accessible to Admin, Clerks, and Officials)
+// FETCH ALL COMMITTEES (Accessible to Admin, Clerks, and Officials)
 router.get(
   "/",
   authenticateToken,
@@ -15,7 +15,7 @@ router.get(
   async (req: express.Request, res: Response) => {
     try {
       const result = await pool.query(
-        "SELECT id, name FROM committees ORDER BY name DESC",
+        "SELECT id, name FROM committees ORDER BY name ASC",
       );
       return res.status(200).json(result.rows);
     } catch (error: any) {

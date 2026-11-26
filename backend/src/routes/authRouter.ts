@@ -2,10 +2,9 @@ import express, { Response } from 'express';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import pool from '../config/db';
-import { authenticateToken, AuthenticatedRequest } from '../middleware/authMiddleware';
+import { authenticateToken, AuthenticatedRequest, JWT_SECRET } from '../middleware/authMiddleware';
 
 const router = express.Router();
-const JWT_SECRET = process.env.JWT_SECRET || 'your_super_secure_local_only_jwt_secret_key_string';
 
 // SYSTEM LOGIN ENTRY POINT
 router.post('/login', async (req: express.Request, res: Response) => {
@@ -13,13 +12,17 @@ router.post('/login', async (req: express.Request, res: Response) => {
     try {
         const result = await pool.query('SELECT * FROM users WHERE username = $1', [username]);
         if (result.rows.length === 0) {
-            return res.status(401).json({ error: { message: 'Invalid username or password credentials.' } });
+            return res.status(401).json({ error: { message: 'Invalid username or password.' } });
         }
 
         const user = result.rows[0];
+        if (user.is_active === false) {
+            return res.status(403).json({ error: { message: 'Account Deactivated: Contact your System Administrator.' } });
+        }
+
         const validPassword = await bcrypt.compare(password, user.password_hash);
         if (!validPassword) {
-            return res.status(401).json({ error: { message: 'Invalid username or password credentials.' } });
+            return res.status(401).json({ error: { message: 'Invalid username or password.' } });
         }
 
         const token = jwt.sign(

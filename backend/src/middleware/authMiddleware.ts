@@ -1,7 +1,11 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'your_super_secure_local_only_jwt_secret_key_string';
+const jwtSecret = process.env.JWT_SECRET;
+if (!jwtSecret) {
+    throw new Error('Missing required JWT_SECRET environment variable.');
+}
+export const JWT_SECRET = jwtSecret;
 const IDLE_TIMEOUT_MS = 60 * 60 * 1000; // 10 minutes session activity lock
 
 // Extend express Request interface locally to bundle verified payload parameters

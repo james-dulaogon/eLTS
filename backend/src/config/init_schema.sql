@@ -22,7 +22,8 @@ CREATE TABLE IF NOT EXISTS users (
     username VARCHAR(50) UNIQUE NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
     role user_role NOT NULL DEFAULT 'Private_Citizen',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    is_active BOOLEAN DEFAULT TRUE
 );
 
 -- 2. LEGISLATURE TERMS CONFIGURATION
@@ -46,8 +47,10 @@ CREATE TABLE IF NOT EXISTS legislative_measures (
     id SERIAL PRIMARY KEY,
     tracking_number VARCHAR(50) NOT NULL,
     subject_text TEXT NOT NULL,
+    date_received DATE NOT NULL,
     cr_number VARCHAR(50) NOT NULL,
     committee_id INTEGER REFERENCES committees(id) NOT NULL,
+    joint_committee_id INTEGER REFERENCES committees(id) NOT NULL,
     committee_hearing_date DATE NOT NULL,
     measure_type VARCHAR(20) DEFAULT NULL, -- 'ordinance' or 'resolution'
     ordinance_resolution_number VARCHAR(50) DEFAULT NULL,

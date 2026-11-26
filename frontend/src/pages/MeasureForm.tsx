@@ -12,24 +12,36 @@ interface Legislature {
   term_label: string;
 }
 
+const toDateInputValue = (value: string | null | undefined) => {
+  if (!value) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
 export default function MeasureForm() {
-  const { id } = useParams<{ id: string }>(); // Captures path variables dynamically
+  const { id } = useParams<{ id: "string" }>(); // Captures path variables dynamically
   const isEditMode = !!id;
   const navigate = useNavigate();
   const notify = useNotifications();
-
   // Unified State Form Context Model Elements
   const [trackingNumber, setTrackingNumber] = useState("");
   const [crNumber, setCrNumber] = useState("");
   const [committeeId, setCommitteeId] = useState("");
   const [selectedLegislatureId, setSelectedLegislatureId] = useState("");
+  const [setJointCommitteeId, setSelectedJointCommitteeId] = useState("");
   const [selectedMeasureType, setSelectedMeasureType] = useState("");
   const [committeeHearingDate, setCommitteeHearingDate] = useState("");
-  const [ordinanceResolutionNumber, setOrdinanceResolutionNumber] =
-    useState("");
+  const [ordinanceResolutionNumber, setOrdinanceResolutionNumber] = useState("");
   const [subjectText, setSubjectText] = useState("");
   const [remarks, setRemarks] = useState("");
-
+  const [dateReceived, setDateReceived] = useState("");
   // Dropdown lists
   const [committees, setCommittees] = useState<Committee[]>([]);
   const [legislatures, setLegislatures] = useState<Legislature[]>([]);
@@ -55,10 +67,13 @@ export default function MeasureForm() {
 
           setTrackingNumber(data.tracking_number);
           setCrNumber(data.cr_number);
+          setDateReceived(toDateInputValue(data.date_received));
           setCommitteeId(data.committee_id.toString());
           setSelectedLegislatureId(data.legislature_id.toString());
-          setSelectedMeasureType(data.measure_type);
-          setCommitteeHearingDate(data.committee_hearing_date.split("T")[0]);
+          setSelectedMeasureType(data.measure_type || "");
+          setCommitteeHearingDate(
+            toDateInputValue(data.committee_hearing_date),
+          );
           setOrdinanceResolutionNumber(data.ordinance_resolution_number || "");
           setSubjectText(data.subject_text);
           setRemarks(data.remarks || "");
@@ -78,6 +93,7 @@ export default function MeasureForm() {
       tracking_number: trackingNumber,
       subject_text: subjectText,
       cr_number: crNumber,
+      date_received: dateReceived,
       committee_id: parseInt(committeeId),
       committee_hearing_date: committeeHearingDate,
       legislature_id: parseInt(selectedLegislatureId),
@@ -147,40 +163,22 @@ export default function MeasureForm() {
                 onChange={(e) => setTrackingNumber(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm font-mono font-bold bg-gray-50/40"
               />
-            </div>
+            </div>            
             <div>
               <label className="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                2. CR Number
+                2. Received Date
               </label>
               <input
-                type="text"
+                type="date"
                 required
-                value={crNumber}
-                onChange={(e) => setCrNumber(e.target.value)}
+                value={dateReceived}
+                onChange={(e) => setDateReceived(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm"
               />
             </div>
             <div>
               <label className="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                3. Committee
-              </label>
-              <select
-                required
-                value={committeeId}
-                onChange={(e) => setCommitteeId(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm bg-white"
-              >
-                <option value="">-- Select --</option>
-                {committees.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                4. Legislature
+                3. Legislature
               </label>
               <select
                 required
@@ -196,9 +194,28 @@ export default function MeasureForm() {
                 ))}
               </select>
             </div>
+            
+            <div>
+              <label className="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">
+                4. Committee
+              </label>
+              <select
+                required
+                value={committeeId}
+                onChange={(e) => setCommitteeId(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm bg-white"
+              >
+                <option value="">-- Select --</option>
+                {committees.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div>
               <label className="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">
                 5. Hearing Date
@@ -211,12 +228,27 @@ export default function MeasureForm() {
                 className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm"
               />
             </div>
+            
             <div>
               <label className="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                6. Type
+                6. CR Number
+              </label>
+              <input
+                type="text"
+                required
+                value={crNumber}
+                onChange={(e) => setCrNumber(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">
+                7. Type {" "}
+                <span className="lowercase font-normal text-gray-400"> 
+                  (Ordinance/Resolution)
+                </span>
               </label>
               <select
-                required
                 value={selectedMeasureType}
                 onChange={(e) => setSelectedMeasureType(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm bg-white"
@@ -228,24 +260,23 @@ export default function MeasureForm() {
             </div>
             <div>
               <label className="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                7. Ordinance / Resolution No.{" "}
-                {/* <span className="lowercase font-normal text-gray-400">
-                  
-                </span> */}
+                8. Ord. / Res. No.{" "}
+                <span className="lowercase font-normal text-gray-400">
+                  (eg., 01-2026)
+                </span>
               </label>
               <input
                 type="text"
                 value={ordinanceResolutionNumber}
                 onChange={(e) => setOrdinanceResolutionNumber(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm"
-                placeholder="Leave blank if pending review"
               />
             </div>
           </div>
 
           <div>
             <label className="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-              8. Title/Description of the Document Received
+              9. Title/Description of the Document Received
             </label>
             <textarea
               required
@@ -258,7 +289,7 @@ export default function MeasureForm() {
 
           <div>
             <label className="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-              9. Remarks
+              10. Remarks
             </label>
             <textarea
               rows={2}

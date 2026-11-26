@@ -138,11 +138,12 @@ export default function Dashboard() {
       notify("No scanned copy has been uploaded for this measure yet.", "info");
       return;
     }
-    // Resolves dynamically to the Synology backend static download upload mounts
     const fullUrl = urlPath.startsWith("http")
       ? urlPath
-      : `http://localhost:5001${urlPath}`;
-    window.open(fullUrl, "_blank", "noopener,noreferrer");
+      : `http://localhost:0${urlPath}`;
+      // for production
+      //const fullUrl = urlPath.startsWith('http') ? urlPath : `${apiBase}${urlPath}`;
+    window.open(urlPath, "_blank", "noopener,noreferrer");
   };
 
   // Filter computation layer based on search box input matching Track No. or Subject strings
@@ -257,7 +258,7 @@ export default function Dashboard() {
 
       {/* MAIN CONTAINER GRID LAYOUT */}
       <div className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
           <div className="bg-white p-6 rounded-xl border border-blue-200 shadow-sm transition-all duration-200 hover:border-blue-600 group-hover:text-yellow-300 hover:shadow-md group">
             <p className="inline-flex items-center capitalize leading-none text-xs border rounded-full py-1 px-3 bg-blue-600 border-blue-600 text-white font-bold">
               Total Documents Received
@@ -561,26 +562,28 @@ export default function Dashboard() {
                                     }}
                                   >
                                     <div>
-                                        <button
-                                          onClick={() => {
-                                            setViewDetailsId(measure.id); setActiveDropdownId(null); setDropdownCoords(null);
-                                          }}
-                                          className="w-full gap-2 flex items-center px-4 py-2 text-xs text-gray-700 hover:bg-slate-50 hover:text-blue-600 font-medium cursor-pointer transition"
+                                      <button
+                                        onClick={() => {
+                                          setViewDetailsId(measure.id);
+                                          setActiveDropdownId(null);
+                                          setDropdownCoords(null);
+                                        }}
+                                        className="w-full gap-2 flex items-center px-4 py-2 text-xs text-gray-700 hover:bg-slate-50 hover:text-blue-600 font-medium cursor-pointer transition"
+                                      >
+                                        <svg
+                                          xmlns="http://www.w3.org/2000/svg"
+                                          width="16"
+                                          height="16"
+                                          fill="currentColor"
+                                          className="bi bi-eye-fill"
+                                          viewBox="0 0 16 16"
                                         >
-                                            <svg
-                                              xmlns="http://www.w3.org/2000/svg"
-                                              width="16"
-                                              height="16"
-                                              fill="currentColor"
-                                              className="bi bi-eye-fill"
-                                              viewBox="0 0 16 16"
-                                            >
-                                              <path d="M10.5 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0" />
-                                              <path d="M0 8s3-5.5 8-5.5S16 8 16 8s-3 5.5-8 5.5S0 8 0 8m8 3.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7" />
-                                            </svg>
-                                            View Details
-                                        </button>
-                                      </div>
+                                          <path d="M10.5 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0" />
+                                          <path d="M0 8s3-5.5 8-5.5S16 8 16 8s-3 5.5-8 5.5S0 8 0 8m8 3.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7" />
+                                        </svg>
+                                        View Details
+                                      </button>
+                                    </div>
 
                                     {/* PRIMARY ROUTE: EDIT DATA */}
                                     {(user?.role === "Admin" ||
@@ -804,7 +807,11 @@ export default function Dashboard() {
         onClose={() => setIsExportModalOpen(false)}
         measures={measures}
       />
-      <MeasureDetailsModal isOpen={viewDetailsId !== null} measureId={viewDetailsId} onClose={() => setViewDetailsId(null)} />
+      <MeasureDetailsModal
+        isOpen={viewDetailsId !== null}
+        measureId={viewDetailsId}
+        onClose={() => setViewDetailsId(null)}
+      />
     </div>
   );
 }

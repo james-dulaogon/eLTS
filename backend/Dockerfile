@@ -39,7 +39,7 @@ COPY --from=builder /app/node_modules ./node_modules
 RUN mkdir -p /app/uploads
 
 # Expose backend service port
-EXPOSE 5000
+EXPOSE 5001
 
 # Fire up the Express web server engine
 CMD ["node", "dist/server.js"]

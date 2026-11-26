@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
-import { useNotifications } from '../context/NotificationContext';
-import api from '../services/api';
+import { useState, useEffect } from "react";
+import { useNotifications } from "../context/NotificationContext";
+import api from "../services/api";
 
 interface MeasureDetailsModalProps {
   isOpen: boolean;
@@ -11,7 +11,8 @@ interface MeasureDetailsModalProps {
 interface MeasureFullDetail {
   id: number;
   tracking_number: string;
-  subject_text: string;
+  subject_text: string;  
+  date_received: string;
   cr_number: string;
   committee_name: string;
   committee_hearing_date: string;
@@ -44,7 +45,10 @@ export default function MeasureDetailsModal({
         const res = await api.get(`/measures/detail/${measureId}`);
         setDetail(res.data);
       } catch (err: any) {
-        notify(err.response?.data?.error || 'Failed to load document details.', 'error');
+        notify(
+          err.response?.data?.error || "Failed to load document details.",
+          "error",
+        );
         onClose();
       } finally {
         setIsLoading(false);
@@ -58,7 +62,7 @@ export default function MeasureDetailsModal({
 
   const openPdf = (urlPath: string | null, label: string) => {
     if (!urlPath) {
-      notify(`No ${label} PDF has been uploaded yet.`, 'info');
+      notify(`No ${label} PDF has been uploaded yet.`, "info");
       return;
     }
     const apiBaseUrl = (import.meta as any).env?.VITE_API_BASE_URL as string | undefined;
@@ -66,13 +70,15 @@ export default function MeasureDetailsModal({
       ? apiBaseUrl.replace('/api', '')
       : 'http://localhost:5001';
     const fullUrl = urlPath.startsWith('http') ? urlPath : `${baseUrl}${urlPath}`;
-    window.open(fullUrl, '_blank', 'noopener,noreferrer');
+    // for production
+    // const apiBase = import.meta.env.VITE_API_BASE_URL?.replace('/api', '') || 'http://192.168.0.104:5002';
+    // const fullUrl = urlPath.startsWith('http') ? urlPath : `${apiBase}${urlPath}`;
+    window.open(fullUrl, "_blank", "noopener,noreferrer");
   };
 
   return (
     <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in">
       <div className="bg-white rounded-2xl max-w-3xl w-full shadow-xl border border-gray-100 flex flex-col max-h-[90vh] overflow-hidden">
-        
         {/* MODAL HEADER */}
         <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-slate-50/60">
           <div className="flex items-center gap-2.5">
@@ -92,8 +98,18 @@ export default function MeasureDetailsModal({
             onClick={onClose}
             className="text-gray-400 hover:text-gray-600 p-1 rounded-lg hover:bg-gray-100 transition"
           >
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            <svg
+              className="w-5 h-5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M6 18L18 6M6 6l12 12"
+              />
             </svg>
           </button>
         </div>
@@ -107,7 +123,7 @@ export default function MeasureDetailsModal({
           ) : (
             <>
               {/* STATUS & CORE IDENTIFIERS */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-slate-50/70 p-4 rounded-xl border border-gray-100">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 bg-slate-50/70 p-4 rounded-xl border border-gray-100">
                 <div>
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-gray-400">
                     Tracking No. (TN)
@@ -119,7 +135,23 @@ export default function MeasureDetailsModal({
 
                 <div>
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                    Ordinance / Resolution No.
+                    Received Date
+                  </span>
+                  <span className="text-sm font-semibold text-gray-800 mt-0.5 block">
+                    {new Date(detail.date_received).toLocaleDateString(
+                      "en-US",
+                      {
+                        year: "numeric",
+                        month: "long",
+                        day: "numeric",
+                      },
+                    )}
+                  </span>
+                </div>
+
+                <div>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                    Ordinance / Resolution No.  (see Remarks below)
                   </span>
                   {detail.ordinance_resolution_number ? (
                     <span className="text-sm font-mono font-bold text-emerald-700 mt-0.5 block">
@@ -137,11 +169,14 @@ export default function MeasureDetailsModal({
                     Committee Hearing Date
                   </span>
                   <span className="text-sm font-semibold text-gray-800 mt-0.5 block">
-                    {new Date(detail.committee_hearing_date).toLocaleDateString('en-US', {
-                      year: 'numeric',
-                      month: 'long',
-                      day: 'numeric',
-                    })}
+                    {new Date(detail.committee_hearing_date).toLocaleDateString(
+                      "en-US",
+                      {
+                        year: "numeric",
+                        month: "long",
+                        day: "numeric",
+                      },
+                    )}
                   </span>
                 </div>
               </div>
@@ -185,56 +220,74 @@ export default function MeasureDetailsModal({
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <button
                     type="button"
-                    onClick={() => openPdf(detail.doc_received_url, 'Document Received')}
+                    onClick={() =>
+                      openPdf(detail.doc_received_url, "Document Received")
+                    }
                     className={`p-3 rounded-xl border text-left transition flex items-center justify-between ${
                       detail.doc_received_url
-                        ? 'border-blue-200 bg-blue-50/40 hover:bg-blue-50 text-blue-800'
-                        : 'border-gray-200 bg-gray-50 text-gray-400 cursor-not-allowed'
+                        ? "border-blue-200 bg-blue-50/40 hover:bg-blue-50 text-blue-800"
+                        : "border-gray-200 bg-gray-50 text-gray-400 cursor-not-allowed"
                     }`}
                   >
                     <div>
                       <p className="text-xs font-bold">Document Received</p>
                       <p className="text-[10px] mt-0.5">
-                        {detail.doc_received_url ? 'Click to view PDF' : 'Not uploaded'}
+                        {detail.doc_received_url
+                          ? "Click to view PDF"
+                          : "Not uploaded"}
                       </p>
                     </div>
-                    <span className="text-sm">{detail.doc_received_url ? '↗' : '—'}</span>
+                    <span className="text-sm">
+                      {detail.doc_received_url ? "↗" : "—"}
+                    </span>
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => openPdf(detail.committee_report_url, 'Committee Report')}
+                    onClick={() =>
+                      openPdf(detail.committee_report_url, "Committee Report")
+                    }
                     className={`p-3 rounded-xl border text-left transition flex items-center justify-between ${
                       detail.committee_report_url
-                        ? 'border-blue-200 bg-blue-50/40 hover:bg-blue-50 text-blue-800'
-                        : 'border-gray-200 bg-gray-50 text-gray-400 cursor-not-allowed'
+                        ? "border-blue-200 bg-blue-50/40 hover:bg-blue-50 text-blue-800"
+                        : "border-gray-200 bg-gray-50 text-gray-400 cursor-not-allowed"
                     }`}
                   >
                     <div>
                       <p className="text-xs font-bold">Committee Report</p>
                       <p className="text-[10px] mt-0.5">
-                        {detail.committee_report_url ? 'Click to view PDF' : 'Not uploaded'}
+                        {detail.committee_report_url
+                          ? "Click to view PDF"
+                          : "Not uploaded"}
                       </p>
                     </div>
-                    <span className="text-sm">{detail.committee_report_url ? '↗' : '—'}</span>
+                    <span className="text-sm">
+                      {detail.committee_report_url ? "↗" : "—"}
+                    </span>
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => openPdf(detail.scanned_measure_url, 'Enacted Measure')}
+                    onClick={() =>
+                      openPdf(detail.scanned_measure_url, "Enacted Measure")
+                    }
                     className={`p-3 rounded-xl border text-left transition flex items-center justify-between ${
                       detail.scanned_measure_url
-                        ? 'border-emerald-200 bg-emerald-50/40 hover:bg-emerald-50 text-emerald-800'
-                        : 'border-gray-200 bg-gray-50 text-gray-400 cursor-not-allowed'
+                        ? "border-emerald-200 bg-emerald-50/40 hover:bg-emerald-50 text-emerald-800"
+                        : "border-gray-200 bg-gray-50 text-gray-400 cursor-not-allowed"
                     }`}
                   >
                     <div>
                       <p className="text-xs font-bold">Enacted Measure</p>
                       <p className="text-[10px] mt-0.5">
-                        {detail.scanned_measure_url ? 'Click to view PDF' : 'Not uploaded'}
+                        {detail.scanned_measure_url
+                          ? "Click to view PDF"
+                          : "Not uploaded"}
                       </p>
                     </div>
-                    <span className="text-sm">{detail.scanned_measure_url ? '↗' : '—'}</span>
+                    <span className="text-sm">
+                      {detail.scanned_measure_url ? "↗" : "—"}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -245,18 +298,18 @@ export default function MeasureDetailsModal({
                   Remarks &amp; Status History
                 </span>
                 <div className="p-4 rounded-xl bg-slate-50 border border-gray-100 text-sm text-gray-700 leading-relaxed whitespace-pre-wrap">
-                  {detail.remarks || 'No remarks recorded for this measure.'}
+                  {detail.remarks || "No remarks recorded for this measure."}
                 </div>
               </div>
 
               {/* AUDIT FOOTER METADATA */}
               <div className="pt-4 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-[10px] text-gray-400">
-                <span>Encoded by: {detail.encoded_by || 'System'}</span>
+                <span>Encoded by: {detail.encoded_by || "System"}</span>
                 <span>
-                  Date Logged:{' '}
-                  {new Date(detail.created_at).toLocaleString('en-US', {
-                    dateStyle: 'medium',
-                    timeStyle: 'short',
+                  Date Logged:{" "}
+                  {new Date(detail.created_at).toLocaleString("en-US", {
+                    dateStyle: "medium",
+                    timeStyle: "short",
                   })}
                 </span>
               </div>
