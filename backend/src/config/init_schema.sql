@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS legislative_measures (
     date_received DATE NOT NULL,
     cr_number VARCHAR(50) NOT NULL,
     committee_id INTEGER REFERENCES committees(id) NOT NULL,
-    joint_committee_id INTEGER REFERENCES committees(id) NOT NULL,
+    joint_committee_id INTEGER REFERENCES committees(id),
     committee_hearing_date DATE NOT NULL,
     measure_type VARCHAR(20) DEFAULT NULL, -- 'ordinance' or 'resolution'
     ordinance_resolution_number VARCHAR(50) DEFAULT NULL,
@@ -67,6 +67,16 @@ CREATE TABLE IF NOT EXISTS legislative_measures (
     updated_by INTEGER REFERENCES users(id),
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Legacy records need their actual receipt dates entered before this can be required.
+ALTER TABLE legislative_measures
+    ADD COLUMN IF NOT EXISTS date_received DATE;
+
+ALTER TABLE legislative_measures
+    ADD COLUMN IF NOT EXISTS joint_committee_id INTEGER REFERENCES committees(id);
+
+ALTER TABLE legislative_measures
+    ALTER COLUMN joint_committee_id DROP NOT NULL;
 
 -- Indexes for lightning fast local data access lookups
 CREATE INDEX IF NOT EXISTS idx_measures_legislature ON legislative_measures(legislature_id);

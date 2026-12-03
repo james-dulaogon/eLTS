@@ -5,7 +5,7 @@ import { notify } from "../context/NotificationContext";
 const api = axios.create({
   baseURL:
     (import.meta as ImportMeta & { env: { VITE_API_BASE_URL?: string } }).env
-      .VITE_API_BASE_URL || "http://localhost:5001/api", //.VITE_API_BASE_URL || "/api" for production
+      .VITE_API_BASE_URL || "http://localhost:5002/api", //.VITE_API_BASE_URL || "/api" for production
   headers: {
     "Content-Type": "application/json",
   },

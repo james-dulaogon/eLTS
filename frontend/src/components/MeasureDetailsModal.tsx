@@ -11,7 +11,7 @@ interface MeasureDetailsModalProps {
 interface MeasureFullDetail {
   id: number;
   tracking_number: string;
-  subject_text: string;  
+  subject_text: string;
   date_received: string;
   cr_number: string;
   committee_name: string;
@@ -67,11 +67,15 @@ export default function MeasureDetailsModal({
       notify(`No ${label} PDF has been uploaded yet.`, "info");
       return;
     }
-    const apiBaseUrl = (import.meta as any).env?.VITE_API_BASE_URL as string | undefined;
+    const apiBaseUrl = (import.meta as any).env?.VITE_API_BASE_URL as
+      | string
+      | undefined;
     const baseUrl = apiBaseUrl
-      ? apiBaseUrl.replace('/api', '')
-      : 'http://localhost:5001';
-    const fullUrl = urlPath.startsWith('http') ? urlPath : `${baseUrl}${urlPath}`;
+      ? apiBaseUrl.replace("/api", "")
+      : "http://localhost:5002";
+    const fullUrl = urlPath.startsWith("http")
+      ? urlPath
+      : `${baseUrl}${urlPath}`;
     // for production
     // const apiBase = import.meta.env.VITE_API_BASE_URL?.replace('/api', '') || 'http://192.168.0.104:5002';
     // const fullUrl = urlPath.startsWith('http') ? urlPath : `${apiBase}${urlPath}`;
@@ -157,7 +161,8 @@ export default function MeasureDetailsModal({
                   </span>
                   {detail.ordinance_resolution_number ? (
                     <span className="text-sm capitalize font-mono font-bold text-emerald-700 mt-0.5 block">
-                      {detail.measure_type} No.{detail.ordinance_resolution_number}
+                      {detail.measure_type} No.
+                      {detail.ordinance_resolution_number}
                     </span>
                   ) : (
                     <span className="inline-block mt-1 px-2 py-0.5 text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 rounded-full">

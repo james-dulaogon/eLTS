@@ -1,69 +1,56 @@
-version: '3.8'
-
 services:
-  # 1. DATABASE RUNTIME ENGINE
   postgres_db:
     image: postgres:15-alpine
-    container_name: elts_postgres
-    restart: always
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
-    ports:
-      - "5432:5432"
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
     volumes:
-      # Maps data files directly into your Synology file system mount directory
-      - nas_postgres_data:/var/lib/postgresql/data
+      - ${ELTS_DATA_DIR:-/volume1/docker/elts}/pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        ["CMD-SHELL", 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 10s
+      timeout: 5s
+      retries: 5
     networks:
-      - elts_local_network
+      - elts_network
 
-  # 2. EXPRESS BACKEND SYSTEM API
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: elts_backend
-    restart: always
-    ports:
-      - "${BACKEND_PORT}:${BACKEND_PORT}"
+    restart: unless-stopped
     environment:
-      NODE_ENV: ${NODE_ENV}
-      JWT_SECRET: ${JWT_SECRET}
+      NODE_ENV: production
+      PORT: "5002"
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       DB_HOST: postgres_db
-      DB_PORT: ${DB_PORT}
-      DB_USER: ${POSTGRES_USER}
-      DB_PASSWORD: ${POSTGRES_PASSWORD}
-      DB_NAME: ${POSTGRES_DB}
-      PORT: ${BACKEND_PORT}
+      DB_PORT: "5432"
+      DB_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      DB_NAME: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
     volumes:
-      # Shared persistent volume for PDF tracking files (received docs, report sheets)
-      - nas_uploaded_documents:/app/uploads
+      - ${ELTS_DATA_DIR:-/volume1/docker/elts}/uploads:/app/uploads
     depends_on:
-      - postgres_db
+      postgres_db:
+        condition: service_healthy
     networks:
-      - elts_local_network
+      - elts_network
 
-  # 3. REACT FRONTEND PRODUCTION LAYER
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: elts_frontend
-    restart: always
+    restart: unless-stopped
     ports:
-      - "${FRONTEND_PORT}:${FRONTEND_PORT}"
+      - "${FRONTEND_PORT:-3001}:80"
     depends_on:
       - backend
     networks:
-      - elts_local_network
-
-volumes:
-  nas_postgres_data:
-    driver: local
-  nas_uploaded_documents:
-    driver: local
+      - elts_network
 
 networks:
-  elts_local_network:
+  elts_network:
     driver: bridge

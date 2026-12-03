@@ -16,6 +16,9 @@ COPY src/ ./src/
 # Compile TypeScript to raw JavaScript inside /dist folder
 RUN npm run build
 
+# Include the database schema, which TypeScript does not copy to dist.
+COPY src/config/init_schema.sql ./dist/config/init_schema.sql
+
 # Remove development installations to save storage space
 RUN npm prune --production
 
@@ -39,7 +42,7 @@ COPY --from=builder /app/node_modules ./node_modules
 RUN mkdir -p /app/uploads
 
 # Expose backend service port
-EXPOSE 5001
+EXPOSE 5002
 
 # Fire up the Express web server engine
 CMD ["node", "dist/server.js"]

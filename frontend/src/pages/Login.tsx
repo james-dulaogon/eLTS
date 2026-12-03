@@ -58,8 +58,9 @@ export default function Login() {
                   eLTS | eLegislative Tracking System
                 </h1>
                 <p className="text-blue-100 text-sm font-light max-w-xs">
-                  System developed by in-office web developer to Track documents, 
-                  ordinances, resolutions, and committee reports with ease.
+                  System developed by in-office IT personnel, a simplified version of the 
+                  legislative tracking system for documents, ordinances, resolutions, and 
+                  committee reports with ease.
                 </p>
               </div>
 

@@ -74,7 +74,9 @@ export default function MeasureForm() {
           setCrNumber(data.cr_number);
           setDateReceived(toDateInputValue(data.date_received));
           setCommitteeId(data.committee_id.toString());
-          setJointCommitteeId(data.joint_committee_id.toString());
+          setJointCommitteeId(
+            data.joint_committee_id ? data.joint_committee_id.toString() : "",
+          );
           setSelectedLegislatureId(data.legislature_id.toString());
           setSelectedMeasureType(data.measure_type || "");
           setCommitteeHearingDate(
@@ -101,7 +103,7 @@ export default function MeasureForm() {
       cr_number: crNumber,
       date_received: dateReceived,
       committee_id: parseInt(committeeId),
-      joint_committee_id: parseInt(jointCommitteeId),
+      joint_committee_id: jointCommitteeId ? parseInt(jointCommitteeId, 10) : null,
       committee_hearing_date: committeeHearingDate,
       legislature_id: parseInt(selectedLegislatureId),
       measure_type: selectedMeasureType,
@@ -169,6 +171,7 @@ export default function MeasureForm() {
                 value={trackingNumber}
                 onChange={(e) => setTrackingNumber(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm font-mono font-bold bg-gray-50/40"
+                placeholder="(eg., TN-001-26)"
               />
             </div>            
             <div>
@@ -265,6 +268,7 @@ export default function MeasureForm() {
                 value={crNumber}
                 onChange={(e) => setCrNumber(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm"
+                placeholder="(eg., 01-2026)"
               />
             </div>
             <div>
