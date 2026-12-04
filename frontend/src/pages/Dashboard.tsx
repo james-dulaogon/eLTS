@@ -8,6 +8,9 @@ import UploadAttachmentModal from "../components/UploadAttachmentModal";
 import api from "../services/api";
 import ExportDataModal from "../components/ExportDataModal";
 import MeasureDetailsModal from "../components/MeasureDetailsModal";
+import AddStatusModal, {
+  documentStatuses,
+} from "../components/AddStatusModal";
 
 interface LegislativeMeasure {
   id: number;
@@ -17,9 +20,11 @@ interface LegislativeMeasure {
   "Committee Hearing Date": string;
   "Ordinance/Resolution No.": string | null;
   Remarks: string;
+  status: keyof typeof documentStatuses | null;
   doc_received_url: string | null;
   committee_report_url: string;
   scanned_measure_url: string | null;
+  "Current Status": string | null;
 }
 
 interface DashboardMetrics {
@@ -30,8 +35,6 @@ interface DashboardMetrics {
   total_enacted: number;
   total_committee_hearings: number;
 }
-
-type AttachmentField = "doc_received" | "committee_report" | "scanned_measure";
 
 export default function Dashboard() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -60,6 +63,11 @@ export default function Dashboard() {
     { id: number; term_label: string }[]
   >([]);
   const [viewDetailsId, setViewDetailsId] = useState<number | null>(null);
+  const [statusMeasure, setStatusMeasure] = useState<{
+    id: number;
+    title: string;
+    status: string | null;
+  } | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
@@ -419,6 +427,7 @@ export default function Dashboard() {
                     Ordinance/Res No.
                   </th>
                   <th className="py-3 px-4 text-center">Remarks</th>
+                  <th className="py-3 px-4 text-center">Status</th>
                   {user?.role === "Admin" || user?.role === "Document_Clerk" ? (
                     <th className="py-3.5 px-4 text-center w-[120px]">
                       Actions
@@ -429,13 +438,29 @@ export default function Dashboard() {
               <tbody className="block space-y-3 p-3 text-sm text-gray-900 md:table-row-group md:space-y-0 md:divide-y md:divide-gray-200 md:p-0">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={7} className="text-center py-10 text-gray-400">
+                    <td
+                      colSpan={
+                        user?.role === "Admin" ||
+                        user?.role === "Document_Clerk"
+                          ? 8
+                          : 7
+                      }
+                      className="text-center py-10 text-gray-400"
+                    >
                       Loading tracking documents...
                     </td>
                   </tr>
                 ) : currentMeasures.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="text-center py-10 text-gray-400">
+                    <td
+                      colSpan={
+                        user?.role === "Admin" ||
+                        user?.role === "Document_Clerk"
+                          ? 8
+                          : 7
+                      }
+                      className="text-center py-10 text-gray-400"
+                    >
                       No matching legislative records found.
                     </td>
                   </tr>
@@ -498,6 +523,17 @@ export default function Dashboard() {
                       {/* Remarks */}
                       <td className="block break-words py-2 px-1 md:table-cell md:py-4 md:px-4 text-center">
                         <p>{measure.Remarks || "—"}</p>
+                      </td>
+                      <td className="block py-2 px-1 md:table-cell md:py-4 md:px-4 text-center">
+                        {measure.status ? (
+                          <span className="inline-flex rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-800">
+                            {documentStatuses[measure.status]}
+                          </span>
+                        ) : (
+                          <span className="inline-flex rounded-full bg-gray-100 px-2.5 py-1 text-[11px] font-semibold text-gray-500">
+                            {measure["Current Status"] || "—"}
+                          </span>
+                        )}
                       </td>
                       {/* Dropdown Menu Options */}
                       <td className="relative block py-2 px-1 text-right md:table-cell md:py-4 md:px-4 md:text-center">
@@ -562,6 +598,7 @@ export default function Dashboard() {
                                     }}
                                   >
                                     <div>
+
                                       <button
                                         onClick={() => {
                                           setViewDetailsId(measure.id);
@@ -611,6 +648,38 @@ export default function Dashboard() {
                                             />
                                           </svg>
                                           Edit
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setStatusMeasure({
+                                              id: measure.id,
+                                              title: measure.Subject,
+                                              status: measure.status,
+                                            });
+                                            setActiveDropdownId(null);
+                                            setDropdownCoords(null);
+                                          }}
+                                          className="w-full gap-2 flex items-center px-4 py-2 text-xs text-gray-700 hover:bg-slate-50 hover:text-blue-600 font-medium cursor-pointer transition"
+                                          >
+                                          <svg
+                                            className=" text-gray-800 dark:text-white"
+                                            aria-hidden="true"
+                                            xmlns="http://www.w3.org/2000/svg"
+                                            width="16"
+                                            height="16"
+                                            fill="none"
+                                            viewBox="0 0 24 24"
+                                          >
+                                            <path
+                                              stroke="currentColor"
+                                              strokeLinecap="round"
+                                              strokeLinejoin="round"
+                                              strokeWidth="2"
+                                              d="M5 12h14m-7 7V5"
+                                            />
+                                          </svg>
+                                          Status
                                         </button>
                                       </div>
                                     )}
@@ -811,6 +880,24 @@ export default function Dashboard() {
         isOpen={viewDetailsId !== null}
         measureId={viewDetailsId}
         onClose={() => setViewDetailsId(null)}
+      />
+      <AddStatusModal
+        isOpen={statusMeasure !== null}
+        measure={statusMeasure}
+        onClose={() => setStatusMeasure(null)}
+        onStatusUpdate={(status) => {
+          if (!statusMeasure) return;
+          setMeasures((current) =>
+            current.map((measure) =>
+              measure.id === statusMeasure.id
+                ? { ...measure, status }
+                : measure,
+            ),
+          );
+          setStatusMeasure((current) =>
+            current ? { ...current, status } : current,
+          );
+        }}
       />
     </div>
   );

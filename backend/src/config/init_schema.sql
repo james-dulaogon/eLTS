@@ -42,19 +42,39 @@ CREATE TABLE IF NOT EXISTS committees (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 3A. CONFIGURABLE DOCUMENT TYPES
+CREATE TABLE IF NOT EXISTS document_types (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL UNIQUE,
+    description TEXT,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO document_types (name, description) VALUES
+    ('Proposed Ordinance', NULL),
+    ('Proposed Resolution', NULL),
+    ('Committee Report', NULL),
+    ('Communication', NULL),
+    ('Petition', NULL)
+ON CONFLICT (name) DO NOTHING;
+
 -- 4. LEGISLATIVE TRACKING MATRIX
 CREATE TABLE IF NOT EXISTS legislative_measures (
     id SERIAL PRIMARY KEY,
     tracking_number VARCHAR(50) NOT NULL,
     subject_text TEXT NOT NULL,
     date_received DATE NOT NULL,
-    cr_number VARCHAR(50) NOT NULL,
-    committee_id INTEGER REFERENCES committees(id) NOT NULL,
+    cr_number VARCHAR(50),
+    committee_id INTEGER REFERENCES committees(id),
     joint_committee_id INTEGER REFERENCES committees(id),
-    committee_hearing_date DATE NOT NULL,
+    committee_hearing_date DATE,
     measure_type VARCHAR(20) DEFAULT NULL, -- 'ordinance' or 'resolution'
     ordinance_resolution_number VARCHAR(50) DEFAULT NULL,
     remarks TEXT,
+    status VARCHAR(50),
+    document_type_id INTEGER REFERENCES document_types(id) ON DELETE RESTRICT,
+    is_enacted_in_session BOOLEAN NOT NULL DEFAULT FALSE,
     legislature_id INTEGER REFERENCES legislatures(id) NOT NULL,
 
     -- Storage system parameters for paths
@@ -77,6 +97,72 @@ ALTER TABLE legislative_measures
 
 ALTER TABLE legislative_measures
     ALTER COLUMN joint_committee_id DROP NOT NULL;
+
+ALTER TABLE legislative_measures
+    ADD COLUMN IF NOT EXISTS status VARCHAR(50);
+
+ALTER TABLE legislative_measures
+    ADD COLUMN IF NOT EXISTS document_type_id INTEGER REFERENCES document_types(id) ON DELETE RESTRICT;
+
+ALTER TABLE legislative_measures
+    ADD COLUMN IF NOT EXISTS is_enacted_in_session BOOLEAN NOT NULL DEFAULT FALSE;
+
+ALTER TABLE legislative_measures
+    ALTER COLUMN committee_id DROP NOT NULL,
+    ALTER COLUMN joint_committee_id DROP NOT NULL,
+    ALTER COLUMN committee_hearing_date DROP NOT NULL,
+    ALTER COLUMN cr_number DROP NOT NULL;
+
+-- Status changes are stored separately to preserve a complete audit trail.
+CREATE TABLE IF NOT EXISTS document_history (
+    id SERIAL PRIMARY KEY,
+    document_id INTEGER NOT NULL REFERENCES legislative_measures(id) ON DELETE CASCADE,
+    status VARCHAR(50) NOT NULL,
+    remarks TEXT,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    effective_date DATE NOT NULL,
+    updated_at TIMESTAMPTZ,
+    CONSTRAINT document_history_status_check CHECK (status IN (
+        'REFER_TO_COMMITTEE',
+        'NOTED',
+        'RETURNED_FOR_ENHANCEMENT',
+        'PASSAGE_OF_ORDINANCE',
+        'PASSAGE_OF_RESOLUTION',
+        'FIRST_READING',
+        'SECOND_READING',
+        'THIRD_AND_FINAL_READING'
+    ))
+);
+
+ALTER TABLE document_history
+    ADD COLUMN IF NOT EXISTS effective_date DATE;
+
+UPDATE document_history
+SET effective_date = created_at::date
+WHERE effective_date IS NULL;
+
+ALTER TABLE document_history
+    ALTER COLUMN effective_date SET NOT NULL;
+
+-- Refresh the constraint on existing databases as well as newly created tables.
+ALTER TABLE document_history
+    DROP CONSTRAINT IF EXISTS document_history_status_check;
+
+ALTER TABLE document_history
+    ADD CONSTRAINT document_history_status_check CHECK (status IN (
+        'REFER_TO_COMMITTEE',
+        'NOTED',
+        'RETURNED_FOR_ENHANCEMENT',
+        'PASSAGE_OF_ORDINANCE',
+        'PASSAGE_OF_RESOLUTION',
+        'FIRST_READING',
+        'SECOND_READING',
+        'THIRD_AND_FINAL_READING'
+    ));
+
+CREATE INDEX IF NOT EXISTS idx_document_history_doc_created
+    ON document_history (document_id, created_at DESC);
 
 -- Indexes for lightning fast local data access lookups
 CREATE INDEX IF NOT EXISTS idx_measures_legislature ON legislative_measures(legislature_id);

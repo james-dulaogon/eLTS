@@ -13,10 +13,12 @@ interface MeasureFullDetail {
   tracking_number: string;
   subject_text: string;
   date_received: string;
-  cr_number: string;
+  cr_number: string | null;
   committee_name: string;
   joint_committee_name: string;
-  committee_hearing_date: string;
+  committee_hearing_date: string | null;
+  document_type_name: string | null;
+  is_enacted_in_session: boolean;
   measure_type: string;
   ordinance_resolution_number: string | null;
   remarks: string | null;
@@ -175,15 +177,18 @@ export default function MeasureDetailsModal({
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-gray-400">
                     Committee Hearing Date
                   </span>
-                  <span className="text-sm font-semibold text-gray-800 mt-0.5 block">
-                    {new Date(detail.committee_hearing_date).toLocaleDateString(
-                      "en-US",
-                      {
-                        year: "numeric",
-                        month: "long",
-                        day: "numeric",
-                      },
-                    )}
+                  <span className="mt-0.5 block text-sm font-semibold text-gray-800">
+                    {detail.committee_hearing_date
+                      ? new Date(
+                          detail.committee_hearing_date,
+                        ).toLocaleDateString("en-US", {
+                          year: "numeric",
+                          month: "long",
+                          day: "numeric",
+                        })
+                      : detail.is_enacted_in_session
+                        ? "Enacted at session"
+                        : "—"}
                   </span>
                 </div>
               </div>
@@ -195,7 +200,9 @@ export default function MeasureDetailsModal({
                     Committee Report & Assignment
                   </span>
                   <p className="text-xs font-bold text-gray-900 mt-1">
-                    CR No. {detail.cr_number} — {detail.committee_name}
+                    {detail.is_enacted_in_session
+                      ? "Enacted at session"
+                      : `CR No. ${detail.cr_number || "—"} — ${detail.committee_name || "—"}`}
                   </p>
                 </div>
 
@@ -205,6 +212,14 @@ export default function MeasureDetailsModal({
                   </span>
                   <p className="text-xs font-bold text-gray-900 mt-1">
                     {detail.legislature_term}
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-xl border border-gray-100">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                    Document Type
+                  </span>
+                  <p className="text-xs font-bold text-gray-900 mt-1">
+                    {detail.document_type_name || "Not specified"}
                   </p>
                 </div>
               </div>

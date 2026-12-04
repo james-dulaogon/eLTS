@@ -6,8 +6,255 @@ import {
   authorizeRoles,
   AuthenticatedRequest,
 } from "../middleware/authMiddleware";
+import {
+  DocumentStatus,
+  documentStatusLabels,
+  isDocumentStatus,
+} from "../constants/documentStatuses";
+import type { PoolClient } from "pg";
 
 const router = express.Router();
+
+const isValidId = (value: unknown): value is string =>
+  typeof value === "string" &&
+  Number.isSafeInteger(Number(value)) &&
+  Number(value) > 0;
+
+const parsePositiveInteger = (value: unknown): number | null => {
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+};
+
+const isValidDate = (value: unknown): value is string => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const [year, month, day] = value.split("-").map(Number);
+  if (year < 1 || month < 1 || month > 12) return false;
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return day >= 1 && day <= daysInMonth;
+};
+
+const validateStatusRequest = (
+  body: unknown,
+): body is {
+  status: DocumentStatus;
+  effective_date: string;
+  remarks?: string | null;
+} => {
+  if (typeof body !== "object" || body === null) return false;
+  const { status, effective_date, remarks } = body as {
+    status?: unknown;
+    effective_date?: unknown;
+    remarks?: unknown;
+  };
+  return (
+    isDocumentStatus(status) &&
+    isValidDate(effective_date) &&
+    (remarks === undefined ||
+      remarks === null ||
+      typeof remarks === "string")
+  );
+};
+
+// DOCUMENT STATUS AUDIT TRAIL
+router.get(
+  "/:id/history",
+  authenticateToken,
+  authorizeRoles("Admin", "Document_Clerk", "Official"),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const { id } = req.params;
+    if (!isValidId(id)) {
+      return res.status(400).json({ error: "Invalid legislative measure ID." });
+    }
+
+    try {
+      const result = await pool.query(
+        `SELECT
+           dh.id,
+           dh.document_id,
+           dh.status,
+           dh.effective_date,
+           dh.remarks,
+           dh.created_by,
+           dh.created_at,
+           dh.updated_at,
+           u.name AS created_by_name
+         FROM document_history dh
+         LEFT JOIN users u ON u.id = dh.created_by
+         WHERE dh.document_id = $1
+         ORDER BY dh.effective_date DESC, dh.created_at DESC, dh.id DESC`,
+        [Number(id)],
+      );
+
+      const history = result.rows.map((row) => ({
+        ...row,
+        status_label: documentStatusLabels[row.status as DocumentStatus],
+      }));
+      return res.status(200).json(history);
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message });
+    }
+  },
+);
+
+router.post(
+  "/:id/history",
+  authenticateToken,
+  authorizeRoles("Admin", "Document_Clerk"),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const { id } = req.params;
+    if (!isValidId(id)) {
+      return res.status(400).json({ error: "Invalid legislative measure ID." });
+    }
+    if (!validateStatusRequest(req.body)) {
+      return res.status(400).json({
+        error:
+          "A valid status, effective date (YYYY-MM-DD), and optional string remarks are required.",
+      });
+    }
+
+    let client: PoolClient | undefined;
+    try {
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const document = await client.query(
+        "SELECT id FROM legislative_measures WHERE id = $1 FOR UPDATE",
+        [Number(id)],
+      );
+      if (document.rowCount === 0) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ error: "Legislative measure not found." });
+      }
+
+      const { status, effective_date, remarks } = req.body;
+      const result = await client.query(
+        `INSERT INTO document_history (document_id, status, effective_date, remarks, created_by)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING id, document_id, status, effective_date, remarks, created_by, created_at, updated_at`,
+        [
+          Number(id),
+          status,
+          effective_date,
+          typeof remarks === "string" ? remarks.trim() || null : null,
+          req.user?.id ?? null,
+        ],
+      );
+      const latest = await client.query(
+        `SELECT id, status FROM document_history
+         WHERE document_id = $1
+         ORDER BY effective_date DESC, created_at DESC, id DESC
+         LIMIT 1`,
+        [Number(id)],
+      );
+      await client.query(
+        "UPDATE legislative_measures SET status = $1, updated_at = NOW() WHERE id = $2",
+        [latest.rows[0].status, Number(id)],
+      );
+      await client.query("COMMIT");
+
+      return res.status(201).json({
+        ...result.rows[0],
+        current_status: latest.rows[0].status,
+        status_label: documentStatusLabels[status],
+      });
+    } catch (error: any) {
+      if (client) {
+        try {
+          await client.query("ROLLBACK");
+        } catch (rollbackError) {
+          console.error("Failed to roll back document status transaction.", rollbackError);
+        }
+      }
+      return res.status(500).json({ error: error.message });
+    } finally {
+      client?.release();
+    }
+  },
+);
+
+router.put(
+  "/:id/history/:historyId",
+  authenticateToken,
+  authorizeRoles("Admin", "Document_Clerk"),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const { id, historyId } = req.params;
+    if (!isValidId(id) || !isValidId(historyId)) {
+      return res.status(400).json({ error: "Invalid document or history ID." });
+    }
+    if (!validateStatusRequest(req.body)) {
+      return res.status(400).json({
+        error:
+          "A valid status, effective date (YYYY-MM-DD), and optional string remarks are required.",
+      });
+    }
+
+    let client: PoolClient | undefined;
+    try {
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const document = await client.query(
+        "SELECT id FROM legislative_measures WHERE id = $1 FOR UPDATE",
+        [Number(id)],
+      );
+      if (document.rowCount === 0) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ error: "Legislative measure not found." });
+      }
+
+      const { status, effective_date, remarks } = req.body;
+      const result = await client.query(
+        `UPDATE document_history
+         SET status = $1, effective_date = $2, remarks = $3, updated_at = NOW()
+         WHERE id = $4 AND document_id = $5
+         RETURNING id, document_id, status, effective_date, remarks, created_by, created_at, updated_at`,
+        [
+          status,
+          effective_date,
+          typeof remarks === "string" ? remarks.trim() || null : null,
+          Number(historyId),
+          Number(id),
+        ],
+      );
+      if (result.rowCount === 0) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ error: "Status history entry not found." });
+      }
+
+      const latest = await client.query(
+        `SELECT id, status FROM document_history
+         WHERE document_id = $1
+         ORDER BY effective_date DESC, created_at DESC, id DESC
+         LIMIT 1`,
+        [Number(id)],
+      );
+      const isLatest = Number(latest.rows[0]?.id) === Number(historyId);
+      await client.query(
+        "UPDATE legislative_measures SET status = $1, updated_at = NOW() WHERE id = $2",
+        [latest.rows[0].status, Number(id)],
+      );
+      await client.query("COMMIT");
+
+      return res.status(200).json({
+        ...result.rows[0],
+        is_latest: isLatest,
+        current_status: latest.rows[0].status,
+        status_label: documentStatusLabels[status],
+      });
+    } catch (error: any) {
+      if (client) {
+        try {
+          await client.query("ROLLBACK");
+        } catch (rollbackError) {
+          console.error("Failed to roll back document status transaction.", rollbackError);
+        }
+      }
+      return res.status(500).json({ error: error.message });
+    } finally {
+      client?.release();
+    }
+  },
+);
 
 // 1. GET ALL LEGISLATIVE DATA (Admin, Clerks, Officials)
 router.get(
@@ -23,19 +270,25 @@ router.get(
           lm.tracking_number AS "Tracking No.",
           lm.subject_text AS "Subject",
           lm.date_received AS "Date Received",
-          CASE 
-		        WHEN jc.id IS NOT NULL THEN CONCAT(lm.cr_number, ' - ', c.name, ' JOINT WITH ', jc.name)
-		        ELSE CONCAT(lm.cr_number, ' - ', c.name)
-		      END AS "CR NO.",
+          CASE
+            WHEN lm.is_enacted_in_session THEN 'No Committee - Enacted at Session'
+            WHEN c.id IS NULL THEN '—'
+            WHEN jc.id IS NOT NULL THEN CONCAT(lm.cr_number, ' - ', c.name, ' JOINT WITH ', jc.name)
+            ELSE CONCAT(lm.cr_number, ' - ', c.name)
+          END AS "CR NO.",
           lm.committee_hearing_date AS "Committee Hearing Date",
           lm.measure_type AS "Measure Type",
           lm.ordinance_resolution_number AS "Ordinance/Resolution No.",
           lm.remarks AS "Remarks",
+          CASE
+            WHEN lm.is_enacted_in_session THEN 'Enacted at Session'
+          END AS "Current Status",
+          lm.status,
           lm.doc_received_url,
           lm.committee_report_url,
           lm.scanned_measure_url
       FROM legislative_measures lm
-      INNER JOIN committees c ON lm.committee_id = c.id
+      LEFT JOIN committees c ON lm.committee_id = c.id
       LEFT JOIN committees jc ON lm.joint_committee_id = jc.id
       ORDER BY lm.date_received DESC;
     `;
@@ -66,28 +319,72 @@ router.post(
         legislature_id,
         date_received,
         remarks,
+        document_type_id,
+        is_enacted_in_session,
       } = req.body;
+
+      const enactedInSession =
+        is_enacted_in_session === undefined ? false : is_enacted_in_session;
+      const documentTypeId = parsePositiveInteger(document_type_id);
+      const committeeId = parsePositiveInteger(committee_id);
+      const jointCommitteeId = joint_committee_id
+        ? parsePositiveInteger(joint_committee_id)
+        : null;
+      const legislatureId = parsePositiveInteger(legislature_id);
+      if (
+        typeof enactedInSession !== "boolean" ||
+        !documentTypeId ||
+        typeof tracking_number !== "string" ||
+        !tracking_number.trim() ||
+        typeof subject_text !== "string" ||
+        !subject_text.trim() ||
+        !date_received ||
+        !legislatureId ||
+        (!enactedInSession &&
+          (!committeeId ||
+            !committee_hearing_date ||
+            typeof cr_number !== "string" ||
+            !cr_number.trim() ||
+          !jointCommitteeId))
+      ) {
+        return res.status(400).json({
+          error:
+            "Validation Error: Missing or invalid mandatory legislative document fields.",
+        });
+      }
+
+      const documentType = await pool.query(
+        "SELECT id FROM document_types WHERE id = $1 AND is_active = TRUE",
+        [documentTypeId],
+      );
+      if (documentType.rowCount === 0) {
+        return res.status(400).json({ error: "Select an active document type." });
+      }
 
       const insertQuery = `
             INSERT INTO legislative_measures (
                 tracking_number, subject_text, cr_number, committee_id, joint_committee_id,
-                committee_hearing_date, date_received, measure_type, ordinance_resolution_number, legislature_id, remarks, created_by
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id;
+                committee_hearing_date, date_received, measure_type, ordinance_resolution_number,
+                legislature_id, remarks, created_by, document_type_id, is_enacted_in_session
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+            RETURNING id;
         `;
 
       const result = await pool.query(insertQuery, [
-        tracking_number,
-        subject_text,
-        cr_number,
-        committee_id,
-        joint_committee_id ? parseInt(joint_committee_id, 10) : null,
-        committee_hearing_date,
+        tracking_number.trim(),
+        subject_text.trim(),
+        enactedInSession ? null : cr_number.trim(),
+        enactedInSession ? null : committeeId,
+        enactedInSession ? null : jointCommitteeId,
+        enactedInSession ? null : committee_hearing_date,
         date_received,
         measure_type,
         ordinance_resolution_number,
-        legislature_id,
-        remarks,
+        legislatureId,
+        typeof remarks === "string" ? remarks.trim() || null : null,
         req.user?.id,
+        documentTypeId,
+        enactedInSession,
       ]);
 
       return res.status(201).json({
@@ -238,12 +535,18 @@ router.get(
             lm.tracking_number,
             lm.subject_text,
             lm.cr_number,
-          	CASE 
+            CASE
+              WHEN lm.is_enacted_in_session THEN 'Enacted at Session'
+              WHEN c.id IS NULL THEN '—'
               WHEN jc.id IS NOT NULL THEN CONCAT(lm.cr_number, ' - ', c.name, ' JOINT WITH ', jc.name)
               ELSE CONCAT(lm.cr_number, ' - ', c.name)
             END AS committee_name,
             lm.committee_id,
             lm.joint_committee_id,
+            lm.document_type_id,
+            dt.name AS document_type_name,
+            dt.is_active AS document_type_is_active,
+            lm.is_enacted_in_session,
             lm.legislature_id,
             lm.committee_hearing_date,
             lm.date_received,
@@ -258,8 +561,9 @@ router.get(
             lm.committee_report_url,
             lm.scanned_measure_url
         FROM legislative_measures as lm
-        INNER JOIN committees c ON lm.committee_id = c.id
+        LEFT JOIN committees c ON lm.committee_id = c.id
         LEFT JOIN committees jc ON lm.joint_committee_id = jc.id
+        LEFT JOIN document_types dt ON lm.document_type_id = dt.id
         INNER JOIN legislatures l ON lm.legislature_id = l.id
         LEFT JOIN users u ON lm.created_by = u.id
         WHERE lm.id = $1
@@ -309,17 +613,33 @@ router.put(
       measure_type,
       remarks,
       ordinance_resolution_number,
+      document_type_id,
+      is_enacted_in_session,
     } = req.body;
 
-    // Direct structural validation checks for required non-nullable fields
+    const enactedInSession =
+      is_enacted_in_session === undefined ? false : is_enacted_in_session;
+    const documentTypeId = parsePositiveInteger(document_type_id);
+    const committeeId = parsePositiveInteger(committee_id);
+    const jointCommitteeId = joint_committee_id
+      ? parsePositiveInteger(joint_committee_id)
+      : null;
+    const legislatureId = parsePositiveInteger(legislature_id);
     if (
-      !tracking_number ||
-      !subject_text ||
+      typeof tracking_number !== "string" ||
+      !tracking_number.trim() ||
+      typeof subject_text !== "string" ||
+      !subject_text.trim() ||
       !date_received ||
-      !cr_number ||
-      !committee_id ||
-      !committee_hearing_date ||
-      !legislature_id
+      !legislatureId ||
+      !documentTypeId ||
+      typeof enactedInSession !== "boolean" ||
+      (!enactedInSession &&
+        (typeof cr_number !== "string" ||
+          !cr_number.trim() ||
+          !committeeId ||
+          !committee_hearing_date ||
+          !jointCommitteeId))
     ) {
       return res.status(400).json({
         error:
@@ -328,6 +648,14 @@ router.put(
     }
 
     try {
+      const documentType = await pool.query(
+        "SELECT id FROM document_types WHERE id = $1",
+        [documentTypeId],
+      );
+      if (documentType.rowCount === 0) {
+        return res.status(400).json({ error: "Invalid document type." });
+      }
+
       const updateQuery = `
         UPDATE legislative_measures
         SET 
@@ -342,23 +670,27 @@ router.put(
           legislature_id = $9,
           remarks = $10,
           ordinance_resolution_number = $11,
-          updated_by = $12,
+          document_type_id = $12,
+          is_enacted_in_session = $13,
+          updated_by = $14,
           updated_at = CURRENT_TIMESTAMP
-        WHERE id = $13
+        WHERE id = $15
         RETURNING id;
       `;
       const queryParams = [
         tracking_number.trim(),
         subject_text.trim(),
-        cr_number.trim(),
-        parseInt(committee_id, 10),
-        joint_committee_id ? parseInt(joint_committee_id, 10) : null,
-        committee_hearing_date,
+        enactedInSession ? null : cr_number.trim(),
+        enactedInSession ? null : committeeId,
+        enactedInSession ? null : jointCommitteeId,
+        enactedInSession ? null : committee_hearing_date,
         date_received,
         measure_type,
-        parseInt(legislature_id, 10),
+        legislatureId,
         remarks ? remarks.trim() : null,
         ordinance_resolution_number ? ordinance_resolution_number.trim() : null,
+        documentTypeId,
+        enactedInSession,
         req.user?.id,
         parseInt(id, 10),
       ];

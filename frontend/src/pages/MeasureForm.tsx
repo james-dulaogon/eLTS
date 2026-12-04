@@ -15,6 +15,12 @@ interface Legislature {
   id: number;
   term_label: string;
 }
+interface DocumentType {
+  id: number;
+  name: string;
+  description?: string | null;
+  is_active: boolean;
+}
 
 const toDateInputValue = (value: string | null | undefined) => {
   if (!value) return "";
@@ -41,6 +47,8 @@ export default function MeasureForm() {
   const [jointCommitteeId, setJointCommitteeId] = useState("");
   const [selectedLegislatureId, setSelectedLegislatureId] = useState("");
   const [selectedMeasureType, setSelectedMeasureType] = useState("");
+  const [selectedDocumentTypeId, setSelectedDocumentTypeId] = useState("");
+  const [isEnactedInSession, setIsEnactedInSession] = useState(false);
   const [committeeHearingDate, setCommitteeHearingDate] = useState("");
   const [ordinanceResolutionNumber, setOrdinanceResolutionNumber] = useState("");
   const [subjectText, setSubjectText] = useState("");
@@ -50,6 +58,7 @@ export default function MeasureForm() {
   const [committees, setCommittees] = useState<Committee[]>([]);
   const [jointcommittees, setJointCommittees] = useState<Committee[]>([]);
   const [legislatures, setLegislatures] = useState<Legislature[]>([]);
+  const [documentTypes, setDocumentTypes] = useState<DocumentType[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
   // 1. Initial configuration setup hook
@@ -58,12 +67,14 @@ export default function MeasureForm() {
       setIsLoading(true);
       try {
         // Fetch active workspace options
-        const [committeeRes, legRes] = await Promise.all([
+        const [committeeRes, legRes, documentTypeRes] = await Promise.all([
           api.get("/committees"),
           api.get("/legislatures/all"),
+          api.get("/document-types?activeOnly=true"),
         ]);
         setCommittees(committeeRes.data);
         setLegislatures(legRes.data);
+        setDocumentTypes(documentTypeRes.data);
 
         // 2. If running under Edit Mode context, populate fields from the database
         if (isEditMode) {
@@ -71,12 +82,30 @@ export default function MeasureForm() {
           const data = measureRes.data;
 
           setTrackingNumber(data.tracking_number);
-          setCrNumber(data.cr_number);
+          setCrNumber(data.cr_number || "");
           setDateReceived(toDateInputValue(data.date_received));
-          setCommitteeId(data.committee_id.toString());
+          setCommitteeId(data.committee_id ? data.committee_id.toString() : "");
           setJointCommitteeId(
             data.joint_committee_id ? data.joint_committee_id.toString() : "",
           );
+          setSelectedDocumentTypeId(
+            data.document_type_id ? data.document_type_id.toString() : "",
+          );
+          setIsEnactedInSession(data.is_enacted_in_session === true);
+          if (
+            data.document_type_id &&
+            data.document_type_name &&
+            !data.document_type_is_active
+          ) {
+            setDocumentTypes((current) => [
+              ...current,
+              {
+                id: data.document_type_id,
+                name: data.document_type_name,
+                is_active: false,
+              },
+            ]);
+          }
           setSelectedLegislatureId(data.legislature_id.toString());
           setSelectedMeasureType(data.measure_type || "");
           setCommitteeHearingDate(
@@ -100,15 +129,22 @@ export default function MeasureForm() {
     const payload = {
       tracking_number: trackingNumber,
       subject_text: subjectText,
-      cr_number: crNumber,
+      cr_number: isEnactedInSession ? null : crNumber,
       date_received: dateReceived,
-      committee_id: parseInt(committeeId),
-      joint_committee_id: jointCommitteeId ? parseInt(jointCommitteeId, 10) : null,
-      committee_hearing_date: committeeHearingDate,
+      committee_id: isEnactedInSession ? null : parseInt(committeeId, 10),
+      joint_committee_id:
+        isEnactedInSession || !jointCommitteeId
+          ? null
+          : parseInt(jointCommitteeId, 10),
+      committee_hearing_date: isEnactedInSession
+        ? null
+        : committeeHearingDate,
       legislature_id: parseInt(selectedLegislatureId),
       measure_type: selectedMeasureType,
       remarks,
       ordinance_resolution_number: ordinanceResolutionNumber.trim() || null,
+      document_type_id: parseInt(selectedDocumentTypeId, 10),
+      is_enacted_in_session: isEnactedInSession,
     };
 
     try {
@@ -160,7 +196,7 @@ export default function MeasureForm() {
 
         <form onSubmit={handleFormSubmit} className="space-y-5">
           {/* Reuse the 4-column dropdown layout matrix we updated in previous segment steps */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
             <div>
               <label className="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">
                 1. Tracking Number
@@ -207,13 +243,74 @@ export default function MeasureForm() {
             
             <div>
               <label className="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                4. Committee
+                4. Document Type
               </label>
               <select
                 required
+                value={selectedDocumentTypeId}
+                onChange={(e) => setSelectedDocumentTypeId(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm bg-white"
+              >
+                <option value="">Select Document Type...</option>
+                {documentTypes.map((type) => (
+                  <option key={type.id} value={type.id}>
+                    {type.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-3 rounded-lg border border-blue-100 bg-blue-50/60 p-4">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isEnactedInSession}
+              aria-label="Enacted at Session"
+              onClick={() => {
+                setIsEnactedInSession((current) => {
+                  const next = !current;
+                  if (next) {
+                    setCommitteeId("");
+                    setJointCommitteeId("");
+                    setCommitteeHearingDate("");
+                    setCrNumber("");
+                  }
+                  return next;
+                });
+              }}
+              className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 rounded-full transition-colors ${
+                isEnactedInSession ? "bg-blue-600" : "bg-slate-300"
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 translate-y-0.5 rounded-full bg-white shadow transition-transform ${
+                  isEnactedInSession ? "translate-x-5" : "translate-x-0.5"
+                }`}
+              />
+            </button>
+            <div>
+              <p className="text-sm font-semibold text-slate-800">
+                Enacted at Session
+              </p>
+              <p className="mt-0.5 text-xs text-slate-600">
+                Enable if this measure is enacted on the same day of the
+                session (skips committee referral).
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+            <div>
+              <label className="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">
+                5. Committee Name
+              </label>
+              <select
+                required={!isEnactedInSession}
+                disabled={isEnactedInSession}
                 value={committeeId}
                 onChange={(e) => setCommitteeId(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm bg-white"
+                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <option value="">-- Select --</option>
                 {committees.map((c) => (
@@ -223,18 +320,17 @@ export default function MeasureForm() {
                 ))}
               </select>
             </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
 
             <div>
               <label className="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                5. Joint with
+                6. Joint Committee
               </label>
-              <select                
+              <select
+                required={!isEnactedInSession}
+                disabled={isEnactedInSession}
                 value={jointCommitteeId}
                 onChange={(e) => setJointCommitteeId(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm bg-white"
+                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <option value="">-- Select --</option>
                 {committees.map((jc) => (
@@ -251,10 +347,11 @@ export default function MeasureForm() {
               </label>
               <input
                 type="date"
-                required
+                required={!isEnactedInSession}
+                disabled={isEnactedInSession}
                 value={committeeHearingDate}
                 onChange={(e) => setCommitteeHearingDate(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm"
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
               />
             </div>
             
@@ -264,10 +361,11 @@ export default function MeasureForm() {
               </label>
               <input
                 type="text"
-                required
+                required={!isEnactedInSession}
+                disabled={isEnactedInSession}
                 value={crNumber}
                 onChange={(e) => setCrNumber(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm"
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
                 placeholder="(eg., 01-2026)"
               />
             </div>

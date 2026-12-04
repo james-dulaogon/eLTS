@@ -43,11 +43,14 @@ app.use("/uploads", express.static(UPLOADS_DIR));
 import authRouter from "./routes/authRouter";
 import committeeRouter from "./routes/committeeRouter";
 import measureRouter from "./routes/measureRouter";
+import documentTypeRouter from "./routes/documentTypeRouter";
 import sessionRouter from "./routes/sessionRouter";
 
 app.use("/api/auth", authRouter);
 app.use("/api/committees", committeeRouter);
 app.use("/api/measures", measureRouter);
+app.use("/api/legislative-measures", measureRouter);
+app.use("/api/document-types", documentTypeRouter);
 app.use("/api/legislatures", sessionRouter);
 app.use("/api/users", userRouter);
 

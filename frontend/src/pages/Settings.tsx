@@ -7,7 +7,19 @@ import AccountSettingsModal, {
 } from "../components/AccountSettingsModal";
 
 // 1. PLACE TYPES OUTSIDE THE MAIN COMPONENT BODY
-type SettingsTab = "default" | "committees" | "legislatures" | "users";
+type SettingsTab =
+  | "default"
+  | "committees"
+  | "legislatures"
+  | "users"
+  | "documentTypes";
+
+interface DocumentTypeRecord {
+  id: number;
+  name: string;
+  description: string | null;
+  is_active: boolean;
+}
 
 export default function Settings() {
   // 2. PLACE ALL STATE AND ROUTING HOOKS AT THE VERY TOP OF THE COMPONENT FUNCTION
@@ -50,6 +62,15 @@ export default function Settings() {
   const [usersList, setUsersList] = useState<any[]>([]);
   const [isSavingUser, setIsSavingUser] = useState(false);
   const [isUserTableLoading, setIsUserTableLoading] = useState(false);
+  const [documentTypes, setDocumentTypes] = useState<DocumentTypeRecord[]>([]);
+  const [isDocumentTypesLoading, setIsDocumentTypesLoading] = useState(false);
+  const [isSavingDocumentType, setIsSavingDocumentType] = useState(false);
+  const [editingDocumentTypeId, setEditingDocumentTypeId] = useState<
+    number | null
+  >(null);
+  const [documentTypeName, setDocumentTypeName] = useState("");
+  const [documentTypeDescription, setDocumentTypeDescription] = useState("");
+  const [documentTypeActive, setDocumentTypeActive] = useState(true);
 
   const handleToggleUserStatus = async (userId: number) => {
     try {
@@ -161,6 +182,85 @@ export default function Settings() {
     }
   };
 
+  const fetchDocumentTypes = async () => {
+    setIsDocumentTypesLoading(true);
+    try {
+      const response = await api.get("/document-types");
+      setDocumentTypes(response.data);
+    } catch (error) {
+      notify("Failed to load document types.", "error");
+    } finally {
+      setIsDocumentTypesLoading(false);
+    }
+  };
+
+  const resetDocumentTypeForm = () => {
+    setEditingDocumentTypeId(null);
+    setDocumentTypeName("");
+    setDocumentTypeDescription("");
+    setDocumentTypeActive(true);
+  };
+
+  const handleSaveDocumentType = async (
+    event: React.FormEvent<HTMLFormElement>,
+  ) => {
+    event.preventDefault();
+    if (!documentTypeName.trim()) return;
+
+    setIsSavingDocumentType(true);
+    try {
+      const payload = {
+        name: documentTypeName.trim(),
+        description: documentTypeDescription.trim() || null,
+        is_active: documentTypeActive,
+      };
+      if (editingDocumentTypeId !== null) {
+        await api.put(`/document-types/${editingDocumentTypeId}`, payload);
+      } else {
+        await api.post("/document-types", payload);
+      }
+      notify(
+        editingDocumentTypeId !== null
+          ? "Document type updated."
+          : "Document type created.",
+        "success",
+      );
+      resetDocumentTypeForm();
+      await fetchDocumentTypes();
+    } catch (error: any) {
+      notify(
+        error.response?.data?.error || "Failed to save document type.",
+        "error",
+      );
+    } finally {
+      setIsSavingDocumentType(false);
+    }
+  };
+
+  const handleToggleDocumentType = async (item: DocumentTypeRecord) => {
+    try {
+      await api.put(`/document-types/${item.id}`, {
+        is_active: !item.is_active,
+      });
+      notify(
+        `Document type ${item.is_active ? "deactivated" : "activated"}.`,
+        "success",
+      );
+      await fetchDocumentTypes();
+    } catch (error: any) {
+      notify(
+        error.response?.data?.error || "Failed to update document type.",
+        "error",
+      );
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === "documentTypes") {
+      fetchDocumentTypes();
+    }
+  }, [activeTab]);
+
   // Trigger fetch when user toggles into the user accounts tab
   useEffect(() => {
     if (activeTab === "users") {
@@ -196,7 +296,7 @@ export default function Settings() {
         {/* ==========================================
             2. INTERACTIVE MODULE SELECTION TABS BAR
            ========================================== */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <button
             onClick={() => setActiveTab("committees")}
             className={`flex items-center justify-center space-x-2 py-3 px-4 rounded-xl border font-bold text-xs uppercase tracking-wider transition-all duration-200 ${
@@ -228,6 +328,16 @@ export default function Settings() {
             }`}
           >
             <span>User Accounts</span>
+          </button>
+          <button
+            onClick={() => setActiveTab("documentTypes")}
+            className={`flex items-center justify-center space-x-2 py-3 px-4 rounded-xl border font-bold text-xs uppercase tracking-wider transition-all duration-200 ${
+              activeTab === "documentTypes"
+                ? "border-blue-600 bg-blue-50 text-blue-700 shadow-sm"
+                : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50 hover:border-gray-300"
+            }`}
+          >
+            <span>Document Types</span>
           </button>
         </div>
 
@@ -908,6 +1018,8 @@ export default function Settings() {
                                       </div>
                                     </>
                                   )}
+
+
                               </td>
                             </tr>
                           );
@@ -919,6 +1031,163 @@ export default function Settings() {
               </div>
             </div>
           )}
+
+                                  {activeTab === "documentTypes" && (
+                                    <div className="w-full space-y-5 text-left">
+                                      <form
+                                        onSubmit={handleSaveDocumentType}
+                                        className="space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm"
+                                      >
+                                        <h3 className="text-sm font-bold text-gray-800">
+                                          {editingDocumentTypeId === null
+                                            ? "Add Document Type"
+                                            : "Edit Document Type"}
+                                        </h3>
+                                        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                                          <label className="text-xs font-semibold text-gray-700">
+                                            Document Type
+                                            <input
+                                              type="text"
+                                              maxLength={100}
+                                              required
+                                              value={documentTypeName}
+                                              onChange={(event) =>
+                                                setDocumentTypeName(event.target.value)
+                                              }
+                                              className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm font-normal focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                                              placeholder="e.g., Proposed Ordinance"
+                                            />
+                                          </label>
+                                          <label className="text-xs font-semibold text-gray-700">
+                                            Description <span className="font-normal">(optional)</span>
+                                            <input
+                                              type="text"
+                                              value={documentTypeDescription}
+                                              onChange={(event) =>
+                                                setDocumentTypeDescription(event.target.value)
+                                              }
+                                              className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm font-normal focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                                              placeholder="Optional note"
+                                            />
+                                          </label>
+                                        </div>
+                                        <div className="flex flex-wrap items-center justify-between gap-3">
+                                          <label className="inline-flex items-center gap-2 text-sm text-gray-700">
+                                            <input
+                                              type="checkbox"
+                                              checked={documentTypeActive}
+                                              onChange={(event) =>
+                                                setDocumentTypeActive(event.target.checked)
+                                              }
+                                              className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                            />
+                                            Active
+                                          </label>
+                                          <div className="flex gap-2">
+                                            {editingDocumentTypeId !== null && (
+                                              <button
+                                                type="button"
+                                                onClick={resetDocumentTypeForm}
+                                                className="rounded-lg border border-gray-300 px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                                              >
+                                                Cancel
+                                              </button>
+                                            )}
+                                            <button
+                                              type="submit"
+                                              disabled={isSavingDocumentType}
+                                              className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                                            >
+                                              {isSavingDocumentType
+                                                ? "Saving..."
+                                                : editingDocumentTypeId === null
+                                                  ? "Add Document Type"
+                                                  : "Save Changes"}
+                                            </button>
+                                          </div>
+                                        </div>
+                                      </form>
+
+                                      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+                                        <div className="overflow-x-auto">
+                                          <table className="w-full border-collapse text-left">
+                                            <thead>
+                                              <tr className="border-b border-gray-200 bg-slate-50 text-[10px] font-bold uppercase tracking-widest text-gray-500">
+                                                <th className="px-4 py-3">Document Type</th>
+                                                <th className="px-4 py-3">Description</th>
+                                                <th className="px-4 py-3">Status</th>
+                                                <th className="px-4 py-3 text-right">Actions</th>
+                                              </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-gray-100 text-xs text-gray-700">
+                                              {isDocumentTypesLoading ? (
+                                                <tr>
+                                                  <td colSpan={4} className="py-6 text-center text-gray-400">
+                                                    Loading document types...
+                                                  </td>
+                                                </tr>
+                                              ) : documentTypes.length === 0 ? (
+                                                <tr>
+                                                  <td colSpan={4} className="py-6 text-center text-gray-400">
+                                                    No document types configured.
+                                                  </td>
+                                                </tr>
+                                              ) : (
+                                                documentTypes.map((item) => (
+                                                  <tr key={item.id} className="hover:bg-slate-50/50">
+                                                    <td className="px-4 py-3 font-semibold text-gray-900">
+                                                      {item.name}
+                                                    </td>
+                                                    <td className="px-4 py-3">
+                                                      {item.description || "—"}
+                                                    </td>
+                                                    <td className="px-4 py-3">
+                                                      <span
+                                                        className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${
+                                                          item.is_active
+                                                            ? "bg-emerald-50 text-emerald-700"
+                                                            : "bg-slate-100 text-slate-600"
+                                                        }`}
+                                                      >
+                                                        {item.is_active ? "Active" : "Inactive"}
+                                                      </span>
+                                                    </td>
+                                                    <td className="whitespace-nowrap px-4 py-3 text-right">
+                                                      <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                          setEditingDocumentTypeId(item.id);
+                                                          setDocumentTypeName(item.name);
+                                                          setDocumentTypeDescription(
+                                                            item.description || "",
+                                                          );
+                                                          setDocumentTypeActive(item.is_active);
+                                                        }}
+                                                        className="mr-2 rounded-md border border-gray-200 px-2.5 py-1 text-[11px] font-semibold text-gray-700 hover:border-blue-300 hover:text-blue-700"
+                                                      >
+                                                        Edit
+                                                      </button>
+                                                      <button
+                                                        type="button"
+                                                        onClick={() => handleToggleDocumentType(item)}
+                                                        className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${
+                                                          item.is_active
+                                                            ? "text-rose-700 hover:bg-rose-50"
+                                                            : "text-emerald-700 hover:bg-emerald-50"
+                                                        }`}
+                                                      >
+                                                        {item.is_active ? "Deactivate" : "Activate"}
+                                                      </button>
+                                                    </td>
+                                                  </tr>
+                                                ))
+                                              )}
+                                            </tbody>
+                                          </table>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  )}
 
           {/* LEGISLATURES AND USERS PLACEHOLDERS */}
           {activeTab === "legislatures" && (
